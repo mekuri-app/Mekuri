@@ -94,9 +94,13 @@ internal class ExtensionProcessSupervisor(
 
             override fun onServiceDisconnected(name: ComponentName?) = Unit
         }
-        val network = RestrictedExtensionNetwork(allowedHosts, maxResponseBytes = MAX_NETWORK_BYTES)
+        val network = RestrictedExtensionNetwork(
+            allowedHosts,
+            maxResponseBytes = RestrictedExtensionNetwork.MAX_MEDIA_RESPONSE_BYTES,
+        )
         val executor = Executors.newCachedThreadPool { task -> Thread(task, "sandbox-ipc").apply { isDaemon = true } }
         var session: ScopedExtensionNetwork? = null
+        var broker: SandboxNetworkBroker? = null
         var bound = false
         var read: ParcelFileDescriptor? = null
         var write: ParcelFileDescriptor? = null
@@ -110,15 +114,8 @@ internal class ExtensionProcessSupervisor(
             check(uid >= 0 && uid != Process.myUid()) { "Sandbox UID is not isolated from host" }
             val grant = ScopedExtensionNetwork(uid, network)
             session = grant
-            val callback = object : IExtensionNetwork.Stub() {
-                override fun get(url: String): ByteArray = try {
-                    grant.get(url)
-                } catch (_: IOException) {
-                    throw SecurityException("Sandbox network request failed")
-                } catch (_: IllegalArgumentException) {
-                    throw SecurityException("Sandbox network request denied")
-                }
-            }
+            val callback = SandboxNetworkBroker(grant)
+            broker = callback
             val pipe = ParcelFileDescriptor.createPipe()
             read = pipe[0]
             write = pipe[1]
@@ -134,7 +131,7 @@ internal class ExtensionProcessSupervisor(
             writer.await(deadline)
             return SandboxResponse.decode(response, expected)
         } finally {
-            session?.revoke() ?: network.close()
+            broker?.close() ?: (session?.revoke() ?: network.close())
             var stopped = !bound
             try {
                 if (bound) {
@@ -179,7 +176,6 @@ internal class ExtensionProcessSupervisor(
         val sessionLock = ReentrantLock()
         var unsafeToReuse = false // Access only while holding sessionLock.
         const val MAX_REQUEST_CHARS = 16 * 1024
-        const val MAX_NETWORK_BYTES = 512 * 1024
         const val DEFAULT_TIMEOUT_MILLIS = 30_000L
         const val MAX_TIMEOUT_MILLIS = 60_000L
         const val CLEANUP_TIMEOUT_MILLIS = 5_000L

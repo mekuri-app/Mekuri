@@ -10,6 +10,7 @@ import app.mekuri.sdk.SandboxNetwork
 import dalvik.system.InMemoryDexClassLoader
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -48,6 +49,8 @@ class ExtensionProcessService : Service() {
                         if (bytes.size > MAX_NETWORK_BYTES) throw IOException("Extension network response too large")
                         return bytes
                     }
+
+                    override fun open(url: String): InputStream = ParcelFileDescriptor.AutoCloseInputStream(network.open(url))
                 }
                 val response = extension.invoke(request, client)
                 require(response.length <= MAX_RESPONSE_CHARS) { "Extension response too large" }

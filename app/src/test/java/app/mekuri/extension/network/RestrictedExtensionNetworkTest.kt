@@ -102,6 +102,25 @@ class RestrictedExtensionNetworkTest {
     }
 
     @Test
+    fun `stream permissions are authenticated before handoff and cannot be reused`() {
+        val caller = AtomicInteger(123)
+        val network = RestrictedExtensionNetwork(setOf("example.com"), Dns { listOf(InetAddress.getByName("127.0.0.1")) })
+        val session = ScopedExtensionNetwork(123, network, maxRequests = 2, hostUid = 100) { caller.get() }
+        caller.set(456)
+        assertThrows(SecurityException::class.java) { session.prepareTransfer("https://example.com/") }
+        caller.set(123)
+        val transfer = session.prepareTransfer("https://example.com/")
+        caller.set(456) // The asynchronous worker has a different calling UID.
+        assertThrows(UnknownHostException::class.java) { transfer(ByteArrayOutputStream()) }
+        assertThrows(IllegalStateException::class.java) { transfer(ByteArrayOutputStream()) }
+        caller.set(123)
+        val afterRevoke = session.prepareTransfer("https://example.com/")
+        session.revoke()
+        assertThrows(IOException::class.java) { afterRevoke(ByteArrayOutputStream()) }
+        assertThrows(IOException::class.java) { session.prepareTransfer("https://example.com/") }
+    }
+
+    @Test
     fun `response byte limit is enforced even without a content length`() {
         val maximum = ByteArray(1024 * 1024) { 42 }
         RestrictedExtensionNetwork.readBoundedResponse(ByteArrayInputStream(maximum)).size shouldBe maximum.size

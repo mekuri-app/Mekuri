@@ -3,6 +3,8 @@ package app.mekuri.extension.network
 import android.os.Binder
 import android.os.Process
 import java.io.IOException
+import java.io.OutputStream
+import java.util.concurrent.atomic.AtomicBoolean
 
 // KMK -->
 /**
@@ -25,17 +27,36 @@ internal class ScopedExtensionNetwork(
     }
 
     fun get(url: String): ByteArray {
+        authorize()
+        val result = network.get(url, MAX_IPC_RESPONSE_BYTES)
+        checkActive()
+        return result
+    }
+
+    /** Authenticate on the Binder thread before handing the one-shot transfer to a worker. */
+    fun prepareTransfer(url: String): (OutputStream) -> Unit {
+        authorize()
+        val used = AtomicBoolean(false)
+        return { output ->
+            check(used.compareAndSet(false, true)) { "Network transfer already used" }
+            checkActive()
+            network.transfer(url, output)
+            checkActive()
+        }
+    }
+
+    private fun authorize() {
         synchronized(lock) {
             if (!active) throw IOException("Extension network permission revoked")
             if (callingUid() != expectedUid) throw SecurityException("Unexpected extension process")
             if (requests >= maxRequests) throw IOException("Extension network quota exceeded")
             requests++
         }
-        val result = network.get(url)
-        if (result.size > MAX_IPC_RESPONSE_BYTES) throw IOException("Extension response exceeds IPC limit")
-        return synchronized(lock) {
+    }
+
+    private fun checkActive() {
+        synchronized(lock) {
             if (!active) throw IOException("Extension network permission revoked")
-            result
         }
     }
 

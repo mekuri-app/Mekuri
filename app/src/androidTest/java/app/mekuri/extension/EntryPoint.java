@@ -4,6 +4,8 @@ import android.os.Process;
 import app.mekuri.sdk.SandboxExtensionV1;
 import app.mekuri.sdk.SandboxNetwork;
 import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
@@ -21,6 +23,25 @@ public final class EntryPoint implements SandboxExtensionV1 {
                 throw new IllegalStateException("host unexpectedly granted request");
             } catch (SecurityException expected) {
                 return "{\"type\":\"pages\",\"version\":1,\"pages\":[\"denied\"]}";
+            }
+        }
+        if (request.contains("\"ref\":\"supervisor-stream-ok\"")) {
+            int total = 0;
+            byte[] buffer = new byte[8192];
+            try (InputStream input = network.open("https://authorized.example/")) {
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    total += count;
+                }
+            }
+            return "{\"type\":\"pages\",\"version\":1,\"pages\":[\"stream:" + total + "\"]}";
+        }
+        if (request.contains("\"ref\":\"supervisor-stream-denied\"")) {
+            try (InputStream input = network.open("https://unauthorized.example/")) {
+                while (input.read() != -1) { }
+                throw new IllegalStateException("host unexpectedly granted stream");
+            } catch (IOException expected) {
+                return "{\"type\":\"pages\",\"version\":1,\"pages\":[\"stream-denied\"]}";
             }
         }
         if (request.contains("\"ref\":\"supervisor-invalid\"")) {

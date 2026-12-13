@@ -48,8 +48,8 @@ internal class RestrictedExtensionNetwork(
         .build()
 
     /** Only GET is supported. Non-success responses are rejected and bodies are bounded after decompression. */
-    fun get(url: String): ByteArray = ByteArrayOutputStream().use { output ->
-        transfer(url, output)
+    fun get(url: String, limit: Int = maxResponseBytes): ByteArray = ByteArrayOutputStream().use { output ->
+        transfer(url, output, minOf(limit, maxResponseBytes))
         output.toByteArray()
     }
 
@@ -57,7 +57,8 @@ internal class RestrictedExtensionNetwork(
      * Streams a bounded response without buffering it all in memory. The caller owns [output]
      * and must discard partial data on failure. This is not yet connected to sandbox media IPC.
      */
-    fun transfer(url: String, output: OutputStream): Long {
+    fun transfer(url: String, output: OutputStream, limit: Int = maxResponseBytes): Long {
+        require(limit in 1..maxResponseBytes) { "Invalid network response limit" }
         val parsed = policy.checkUrl(url)
         if (!concurrentCalls.tryAcquire()) throw IOException("Extension network request limit reached")
         var call: Call? = null
@@ -71,8 +72,8 @@ internal class RestrictedExtensionNetwork(
             return current.execute().use { response ->
                 if (!response.isSuccessful) throw IOException("Extension network request failed: ${response.code}")
                 val body = response.body
-                if (body.contentLength() > maxResponseBytes) throw IOException("Extension response too large")
-                body.byteStream().use { input -> copyBoundedResponse(input, output, maxResponseBytes) }
+                if (body.contentLength() > limit) throw IOException("Extension response too large")
+                body.byteStream().use { input -> copyBoundedResponse(input, output, limit) }
             }
         } finally {
             synchronized(callLock) { call?.let { activeCalls.remove(it) } }
@@ -114,7 +115,6 @@ internal class RestrictedExtensionNetwork(
             }
             return total
         }
-
     }
 }
 

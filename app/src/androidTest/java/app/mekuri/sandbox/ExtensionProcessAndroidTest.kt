@@ -66,6 +66,7 @@ class ExtensionProcessAndroidTest {
 
             assertEquals(listOf("ok"), invoke("supervisor-ok").pages)
             assertEquals(listOf("denied"), invoke("supervisor-denied").pages)
+            assertEquals(listOf("stream-denied"), invoke("supervisor-stream-denied").pages)
             assertThrows(Exception::class.java) { invoke("supervisor-invalid") }
             assertThrows(TimeoutException::class.java) { invoke("supervisor-hang", 3_000) }
             assertEquals(listOf("ok"), invoke("supervisor-ok").pages)
@@ -76,6 +77,72 @@ class ExtensionProcessAndroidTest {
         } finally {
             directory.deleteRecursively()
         }
+    }
+
+    @Test
+    fun isolatedSdkCanReadALargeBrokeredStream() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val directory = context.cacheDir.resolve("sandbox-stream-${System.nanoTime()}")
+        check(directory.mkdirs())
+        val connected = CountDownLatch(1)
+        val died = CountDownLatch(1)
+        var remote: IExtensionProcess? = null
+        val connection = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+                remote = IExtensionProcess.Stub.asInterface(binder)
+                binder?.linkToDeath({ died.countDown() }, 0)
+                connected.countDown()
+            }
+
+            override fun onServiceDisconnected(name: ComponentName?) = Unit
+        }
+        val bound = context.bindService(Intent(context, ExtensionProcessService::class.java), connection, Context.BIND_AUTO_CREATE)
+        try {
+            assertTrue(bound)
+            assertTrue(connected.await(30, TimeUnit.SECONDS))
+            val service = requireNotNull(remote)
+            val uid = service.processUid
+            val apk = InstrumentationRegistry.getInstrumentation().context.applicationInfo.sourceDir
+            val dex = ZipFile(apk).use { zip ->
+                val marker = "Lapp/mekuri/extension/EntryPoint;"
+                zip.entries().asSequence().filter { it.name.matches(Regex("classes[0-9]*\\.dex")) }
+                    .map { entry -> zip.getInputStream(entry).use { it.readBytes() } }
+                    .first { it.toString(Charsets.ISO_8859_1).contains(marker) }
+            }
+            val keys = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+            val id = "test.example.stream"
+            val store = PrivatePackageStore(directory.resolve("private"))
+            store.install(TestPackageFactory.create(directory, id, 1, dex, keys), id, keys.public)
+            val verified = requireNotNull(store.load(id, keys.public)).payload
+            var streamWriter: FutureTask<Unit>? = null
+            val broker = object : IExtensionNetwork.Stub() {
+                override fun get(url: String): ByteArray = throw SecurityException("Not used")
+
+                override fun open(url: String): ParcelFileDescriptor {
+                    check(Binder.getCallingUid() == uid && url == "https://authorized.example/")
+                    val (read, write) = ParcelFileDescriptor.createReliablePipe()
+                    val writer = FutureTask {
+                        ParcelFileDescriptor.AutoCloseOutputStream(write).use { it.write(ByteArray(600 * 1024) { 42 }) }
+                    }
+                    streamWriter = writer
+                    thread(name = "sandbox-test-stream") { writer.run() }
+                    return read
+                }
+            }
+            val (read, write) = ParcelFileDescriptor.createPipe()
+            val dexWriter = FutureTask { ParcelFileDescriptor.AutoCloseOutputStream(write).use { it.write(verified) } }
+            thread(name = "sandbox-test-dex") { dexWriter.run() }
+            val request = SandboxRequest.encode(SandboxRequest.Pages(1, "supervisor-stream-ok")).payload
+            val response = read.use { service.invoke(it, request, broker) }
+            dexWriter.get(10, TimeUnit.SECONDS)
+            requireNotNull(streamWriter).get(10, TimeUnit.SECONDS)
+            val pages = SandboxResponse.decode(response, SandboxResponse.Kind.PAGES) as SandboxResponse.Pages
+            assertEquals(listOf("stream:614400"), pages.pages)
+        } finally {
+            if (bound) context.unbindService(connection)
+            directory.deleteRecursively()
+        }
+        assertTrue("Stream process did not exit", died.await(15, TimeUnit.SECONDS))
     }
 
     @Test
@@ -125,6 +192,8 @@ class ExtensionProcessAndroidTest {
             )
             val session = ScopedExtensionNetwork(uid, network, maxRequests = 2)
             val broker = object : IExtensionNetwork.Stub() {
+                override fun open(url: String): ParcelFileDescriptor = throw SecurityException("Streaming not used")
+
                 override fun get(url: String): ByteArray {
                     check(Binder.getCallingUid() == uid)
                     requests.incrementAndGet()

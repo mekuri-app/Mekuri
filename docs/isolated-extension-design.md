@@ -46,9 +46,10 @@ IPC. It permits only explicitly authorized HTTPS hosts, rejects non-public DNS
 answers and redirects, uses no shared cookies or credentials, and bounds responses
 and concurrency. A scoped guard checks the caller UID, caps requests, and revokes
 and cancels calls; a debug-only IPC test exercises it. An experimental bounded
-streaming helper avoids buffering full responses, but is not connected to IPC or
-the reader and does not by itself handle pipe lifecycle, cancellation or partial
-output. This is not a complete broker: production session lifecycle, persistent
+streaming helper and experimental UID-checked callback use bounded workers and
+reliable pipes to report partial failures, but are not connected to image requests
+or the reader. Pipe lifecycle, cancellation and large media need further
+adversarial and device testing. This is not a complete broker: production session lifecycle, persistent
 grants, time-based rate limits, DNS and platform adversarial testing, media, and
 authentication remain unfinished.
 
