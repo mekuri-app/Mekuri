@@ -74,6 +74,9 @@ public final class EntryPoint implements SandboxExtensionV1 {
                 Thread.sleep(1000);
             }
         }
+        if (request.contains("\"type\":\"sources\"")) {
+            return "{\"type\":\"sources\",\"version\":1,\"sources\":[{\"id\":1,\"name\":\"Fixture\",\"lang\":\"en\",\"supportsLatest\":false}]}";
+        }
         if (request.contains("\"type\":\"search\"")) {
             return "{\"type\":\"manga_page\",\"version\":1,\"manga\":[{\"ref\":\"fixture-title\",\"title\":\"Fixture\"}],\"hasNextPage\":false}";
         }

@@ -77,19 +77,13 @@ class SandboxSourceAndroidTest {
             val installations = SandboxInstallationRegistry(directory.resolve("installations"), trust, packages, manager)
             installations.install(repositoryId, packageId, setOf("example.com"))
             val supervisor = ExtensionProcessSupervisor(context, packages)
-            val source = SandboxSource(
-                packageId,
-                SandboxResponse.Source(1, "Fixture", "en", false),
-                media = { request ->
-                    installations.withInstalled(packageId) { trusted, hosts ->
-                        supervisor.fetchMedia(packageId, trusted.key, request, hosts)
-                    }
-                },
-            ) { request ->
-                installations.withInstalled(packageId) { trusted, hosts ->
-                    supervisor.invoke(packageId, trusted.key, request, hosts)
-                }
-            }
+            val runtime = SandboxRuntime(installations, supervisor)
+            val snapshot = runtime.discover(setOf(0L))
+            assertTrue(snapshot.failures.isEmpty())
+            val source = snapshot.sources.single()
+            val collided = runtime.discover(setOf(source.id))
+            assertTrue(collided.sources.isEmpty())
+            assertEquals(setOf(packageId), collided.failures.keys)
             val manga = source.getSearchManga(1, "fixture", FilterList()).mangas.single()
             assertEquals("Fixture", manga.title)
             assertNull(manga.thumbnail_url)
