@@ -7,4 +7,5 @@ import app.mekuri.sandbox.IExtensionNetwork;
 interface IExtensionProcess {
     int getProcessUid();
     String invoke(in ParcelFileDescriptor dex, String request, IExtensionNetwork network);
+    void writeMedia(in ParcelFileDescriptor dex, String request, IExtensionNetwork network, in ParcelFileDescriptor output);
 }

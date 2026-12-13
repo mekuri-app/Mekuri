@@ -48,7 +48,9 @@ and concurrency. A scoped guard checks the caller UID, caps requests, and revoke
 and cancels calls; a debug-only IPC test exercises it. An experimental bounded
 streaming helper and experimental UID-checked callback use bounded workers and
 reliable pipes to report partial failures, but are not connected to image requests
-or the reader. Pipe lifecycle, cancellation and large media need further
+or the reader. A one-shot media path writes to a bounded host-private cache file,
+discarding partial output; it is experimental and not integrated with the
+reader or downloads. Pipe lifecycle, cancellation and large media need further
 adversarial and device testing. This is not a complete broker: production session lifecycle, persistent
 grants, time-based rate limits, DNS and platform adversarial testing, media, and
 authentication remain unfinished.

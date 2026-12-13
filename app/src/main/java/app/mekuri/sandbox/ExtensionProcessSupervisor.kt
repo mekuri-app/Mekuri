@@ -13,6 +13,8 @@ import app.mekuri.extension.network.ScopedExtensionNetwork
 import app.mekuri.extension.packageformat.PrivatePackageStore
 import app.mekuri.extension.protocol.SandboxRequest
 import app.mekuri.extension.protocol.SandboxResponse
+import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.security.PublicKey
 import java.util.concurrent.Callable
@@ -44,6 +46,7 @@ internal class ExtensionProcessSupervisor(
         allowedHosts: Set<String>,
         timeoutMillis: Long = DEFAULT_TIMEOUT_MILLIS,
     ): SandboxResponse.Result {
+        require(request !is SandboxRequest.Media) { "Use fetchMedia for media requests" }
         val encoded = SandboxRequest.encode(request)
         return invokeRaw(id, trustedKey, encoded.payload, encoded.responseKind, allowedHosts, timeoutMillis)
     }
@@ -64,9 +67,42 @@ internal class ExtensionProcessSupervisor(
         try {
             check(!unsafeToReuse) { "Sandbox process cleanup could not be verified" }
             val verified = requireNotNull(store.load(id, trustedKey)) { "Extension package not installed" }
-            return runSession(verified.payload, request, expected, allowedHosts, deadline)
+            return requireNotNull(runSession(verified.payload, request, expected, allowedHosts, deadline))
         } finally {
             sessionLock.unlock()
+        }
+    }
+
+    /** Returns a complete host-private cache file; callers own and must delete it. */
+    fun fetchMedia(
+        id: String,
+        trustedKey: PublicKey,
+        request: SandboxRequest.Media,
+        allowedHosts: Set<String>,
+        timeoutMillis: Long = DEFAULT_TIMEOUT_MILLIS,
+    ): File {
+        check(Looper.myLooper() != Looper.getMainLooper()) { "Sandbox execution must not block the main thread" }
+        require(timeoutMillis in 1..MAX_TIMEOUT_MILLIS)
+        val encoded = SandboxRequest.encode(request)
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis)
+        if (!sessionLock.tryLock(timeoutMillis, TimeUnit.MILLISECONDS)) throw TimeoutException("Sandbox busy")
+        var destination: File? = null
+        try {
+            check(!unsafeToReuse) { "Sandbox process cleanup could not be verified" }
+            val verified = requireNotNull(store.load(id, trustedKey)) { "Extension package not installed" }
+            val directory = File(context.cacheDir, "sandbox-media")
+            check(directory.isDirectory || directory.mkdirs()) { "Cannot create sandbox media cache" }
+            val file = File.createTempFile("media-", ".bin", directory)
+            destination = file
+            runSession(verified.payload, encoded.payload, encoded.responseKind, allowedHosts, deadline, file)
+            destination = null
+            return file
+        } finally {
+            try {
+                destination?.delete()
+            } finally {
+                sessionLock.unlock()
+            }
         }
     }
 
@@ -76,7 +112,8 @@ internal class ExtensionProcessSupervisor(
         expected: SandboxResponse.Kind,
         allowedHosts: Set<String>,
         deadline: Long,
-    ): SandboxResponse.Result {
+        mediaFile: File? = null,
+    ): SandboxResponse.Result? {
         val connected = CountDownLatch(1)
         val died = CountDownLatch(1)
         var binder: IBinder? = null
@@ -104,6 +141,8 @@ internal class ExtensionProcessSupervisor(
         var bound = false
         var read: ParcelFileDescriptor? = null
         var write: ParcelFileDescriptor? = null
+        var mediaRead: ParcelFileDescriptor? = null
+        var mediaWrite: ParcelFileDescriptor? = null
         try {
             bound = context.bindService(Intent(context, ExtensionProcessService::class.java), connection, Context.BIND_AUTO_CREATE)
             check(bound) { "Cannot bind sandbox process" }
@@ -126,10 +165,36 @@ internal class ExtensionProcessSupervisor(
                     ParcelFileDescriptor.AutoCloseOutputStream(output).use { it.write(dex) }
                 },
             )
-            val call = executor.submit(Callable { service.invoke(input, request, callback) })
-            val response = call.await(deadline)
+            if (mediaFile == null) {
+                val call = executor.submit(Callable { service.invoke(input, request, callback) })
+                val response = call.await(deadline)
+                writer.await(deadline)
+                return SandboxResponse.decode(response, expected)
+            }
+            check(expected == SandboxResponse.Kind.MEDIA)
+            val mediaPipe = ParcelFileDescriptor.createReliablePipe()
+            mediaRead = mediaPipe[0]
+            mediaWrite = mediaPipe[1]
+            val source = mediaRead
+            val sink = mediaWrite
+            val mediaCall = executor.submit(Callable { sink.use { service.writeMedia(input, request, callback, it) } })
+            val reader = executor.submit(
+                Callable {
+                    ParcelFileDescriptor.AutoCloseInputStream(source).use { sourceStream ->
+                        FileOutputStream(mediaFile).use { outputStream ->
+                            RestrictedExtensionNetwork.copyBoundedResponse(
+                                sourceStream,
+                                outputStream,
+                                RestrictedExtensionNetwork.MAX_MEDIA_RESPONSE_BYTES,
+                            )
+                        }
+                    }
+                },
+            )
+            reader.await(deadline)
+            mediaCall.await(deadline)
             writer.await(deadline)
-            return SandboxResponse.decode(response, expected)
+            return null
         } finally {
             broker?.close() ?: (session?.revoke() ?: network.close())
             var stopped = !bound
@@ -154,6 +219,12 @@ internal class ExtensionProcessSupervisor(
                 } catch (_: IOException) { }
                 try {
                     write?.close()
+                } catch (_: IOException) { }
+                try {
+                    mediaRead?.close()
+                } catch (_: IOException) { }
+                try {
+                    mediaWrite?.close()
                 } catch (_: IOException) { }
                 executor.shutdownNow()
             }

@@ -32,6 +32,7 @@ class SandboxRequestTest {
             SandboxRequest.Details(1, "manga") to SandboxResponse.Kind.DETAILS,
             SandboxRequest.Chapters(1, "manga") to SandboxResponse.Kind.CHAPTERS,
             SandboxRequest.Pages(1, "chapter") to SandboxResponse.Kind.PAGES,
+            SandboxRequest.Media(1, "page") to SandboxResponse.Kind.MEDIA,
         )
         operations.forEach { (request, kind) ->
             val encoded = SandboxRequest.encode(request)
@@ -51,6 +52,7 @@ class SandboxRequestTest {
             SandboxRequest.Details(0, "manga"),
             SandboxRequest.Chapters(1, " "),
             SandboxRequest.Pages(1, "bad\nreference"),
+            SandboxRequest.Media(1, " "),
             SandboxRequest.Pages(1, "x".repeat(2049)),
         ).forEach { request ->
             assertThrows(IllegalArgumentException::class.java) { SandboxRequest.encode(request) }

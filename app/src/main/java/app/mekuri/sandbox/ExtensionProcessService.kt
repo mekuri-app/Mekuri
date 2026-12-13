@@ -24,41 +24,68 @@ class ExtensionProcessService : Service() {
     private val binder = object : IExtensionProcess.Stub() {
         override fun getProcessUid(): Int = Process.myUid()
 
-        override fun invoke(dex: ParcelFileDescriptor, request: String, network: IExtensionNetwork): String {
-            val code = ParcelFileDescriptor.AutoCloseInputStream(dex).use { input ->
-                check(used.compareAndSet(false, true)) { "Extension process already used" }
-                require(request.length <= MAX_REQUEST_CHARS) { "Extension request too large" }
-                val output = ByteArrayOutputStream()
-                val buffer = ByteArray(8192)
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    require(output.size() + count <= MAX_DEX_BYTES) { "Extension code too large" }
-                    output.write(buffer, 0, count)
-                }
-                output.toByteArray()
-            }
-            return try {
-                val loader = InMemoryDexClassLoader(ByteBuffer.wrap(code), classLoader)
-                val entry = loader.loadClass(ENTRY_CLASS)
-                check(entry.classLoader === loader) { "Invalid extension entry point" }
-                val extension = entry.getDeclaredConstructor().newInstance() as SandboxExtensionV1
-                val client = object : SandboxNetwork {
-                    override fun get(url: String): ByteArray {
-                        val bytes = network.get(url)
-                        if (bytes.size > MAX_NETWORK_BYTES) throw IOException("Extension network response too large")
-                        return bytes
-                    }
+        override fun invoke(dex: ParcelFileDescriptor, request: String, network: IExtensionNetwork): String = try {
+            val extension = loadExtension(dex, request)
+            val response = extension.invoke(request, client(network))
+            require(response.length <= MAX_RESPONSE_CHARS) { "Extension response too large" }
+            response
+        } catch (e: Exception) {
+            throw IllegalStateException("Extension execution failed", e)
+        }
 
-                    override fun open(url: String): InputStream = ParcelFileDescriptor.AutoCloseInputStream(network.open(url))
-                }
-                val response = extension.invoke(request, client)
-                require(response.length <= MAX_RESPONSE_CHARS) { "Extension response too large" }
-                response
+        override fun writeMedia(
+            dex: ParcelFileDescriptor,
+            request: String,
+            network: IExtensionNetwork,
+            output: ParcelFileDescriptor,
+        ) {
+            var stream: ParcelFileDescriptor.AutoCloseOutputStream? = null
+            try {
+                val extension = loadExtension(dex, request)
+                stream = ParcelFileDescriptor.AutoCloseOutputStream(output)
+                extension.writeMedia(request, client(network), stream)
+                stream.close()
             } catch (e: Exception) {
-                throw IllegalStateException("Extension execution failed", e)
+                try {
+                    output.closeWithError("Sandbox media failed")
+                } catch (_: Exception) { }
+                throw IllegalStateException("Sandbox media failed", e)
+            } finally {
+                try {
+                    stream?.close()
+                } catch (_: IOException) { }
             }
         }
+    }
+
+    private fun loadExtension(dex: ParcelFileDescriptor, request: String): SandboxExtensionV1 {
+        val code = ParcelFileDescriptor.AutoCloseInputStream(dex).use { input ->
+            check(used.compareAndSet(false, true)) { "Extension process already used" }
+            require(request.length <= MAX_REQUEST_CHARS) { "Extension request too large" }
+            val output = ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                require(output.size() + count <= MAX_DEX_BYTES) { "Extension code too large" }
+                output.write(buffer, 0, count)
+            }
+            output.toByteArray()
+        }
+        val loader = InMemoryDexClassLoader(ByteBuffer.wrap(code), classLoader)
+        val entry = loader.loadClass(ENTRY_CLASS)
+        check(entry.classLoader === loader) { "Invalid extension entry point" }
+        return entry.getDeclaredConstructor().newInstance() as SandboxExtensionV1
+    }
+
+    private fun client(network: IExtensionNetwork) = object : SandboxNetwork {
+        override fun get(url: String): ByteArray {
+            val bytes = network.get(url)
+            if (bytes.size > MAX_NETWORK_BYTES) throw IOException("Extension network response too large")
+            return bytes
+        }
+
+        override fun open(url: String): InputStream = ParcelFileDescriptor.AutoCloseInputStream(network.open(url))
     }
 
     override fun onBind(intent: Intent?): IBinder = binder

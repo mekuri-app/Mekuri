@@ -70,6 +70,26 @@ class ExtensionProcessAndroidTest {
             assertThrows(Exception::class.java) { invoke("supervisor-invalid") }
             assertThrows(TimeoutException::class.java) { invoke("supervisor-hang", 3_000) }
             assertEquals(listOf("ok"), invoke("supervisor-ok").pages)
+            val cache = context.cacheDir.resolve("sandbox-media")
+            val before = cache.list()?.toSet().orEmpty()
+            val media = supervisor.fetchMedia(id, keys.public, SandboxRequest.Media(1, "media-ok"), setOf("example.com"))
+            try {
+                assertEquals(600L * 1024, media.length())
+                assertEquals(42, media.inputStream().use { it.read() })
+            } finally {
+                media.delete()
+            }
+            assertThrows(IOException::class.java) {
+                supervisor.fetchMedia(id, keys.public, SandboxRequest.Media(1, "media-fail"), setOf("example.com"))
+            }
+            assertThrows(IOException::class.java) {
+                supervisor.fetchMedia(id, keys.public, SandboxRequest.Media(1, "media-overflow"), setOf("example.com"))
+            }
+            assertThrows(TimeoutException::class.java) {
+                supervisor.fetchMedia(id, keys.public, SandboxRequest.Media(1, "media-hang"), setOf("example.com"), 3_000)
+            }
+            assertEquals(before, cache.list()?.toSet().orEmpty())
+            assertEquals(listOf("ok"), invoke("supervisor-ok").pages)
             val wrong = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
             assertThrows(Exception::class.java) {
                 supervisor.invoke(id, wrong.public, SandboxRequest.Pages(1, "supervisor-ok"), setOf("example.com"))

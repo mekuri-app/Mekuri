@@ -67,7 +67,7 @@ internal object SandboxResponse {
         }
     }
 
-    enum class Kind { SOURCES, MANGA_PAGE, DETAILS, CHAPTERS, PAGES }
+    enum class Kind { SOURCES, MANGA_PAGE, DETAILS, CHAPTERS, PAGES, MEDIA }
 
     @Serializable
     sealed interface Result {

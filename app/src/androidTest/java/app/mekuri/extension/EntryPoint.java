@@ -6,12 +6,34 @@ import app.mekuri.sdk.SandboxNetwork;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 
 /** Compiled only into the test APK, then loaded as foreign dex in the probe process. */
 public final class EntryPoint implements SandboxExtensionV1 {
+    @Override
+    public void writeMedia(String request, SandboxNetwork network, OutputStream output) throws Exception {
+        if (request.contains("\"ref\":\"media-fail\"")) {
+            output.write(42);
+            throw new IOException("fixture failed after partial output");
+        }
+        if (request.contains("\"ref\":\"media-hang\"")) {
+            while (true) {
+                Thread.sleep(1000);
+            }
+        }
+        int length = request.contains("\"ref\":\"media-overflow\"") ? 20 * 1024 * 1024 + 1 : 600 * 1024;
+        byte[] buffer = new byte[8192];
+        java.util.Arrays.fill(buffer, (byte) 42);
+        while (length > 0) {
+            int count = Math.min(length, buffer.length);
+            output.write(buffer, 0, count);
+            length -= count;
+        }
+    }
+
     @Override
     public String invoke(String request, SandboxNetwork network) throws Exception {
         if (request.contains("\"ref\":\"supervisor-ok\"")) {

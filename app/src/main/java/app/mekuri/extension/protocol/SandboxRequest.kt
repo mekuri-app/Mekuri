@@ -29,6 +29,7 @@ internal object SandboxRequest {
             is Details -> reference(request.sourceId, request.ref)
             is Chapters -> reference(request.sourceId, request.ref)
             is Pages -> reference(request.sourceId, request.ref)
+            is Media -> reference(request.sourceId, request.ref)
         }
         val payload = json.encodeToString<Request>(request)
         require(payload.length <= MAX_REQUEST_CHARS) { "Extension request too large" }
@@ -105,6 +106,13 @@ internal object SandboxRequest {
     data class Pages(val sourceId: Long, val ref: String) : Request {
         override val version: Int = 1
         override val responseKind get() = SandboxResponse.Kind.PAGES
+    }
+
+    @Serializable
+    @SerialName("media")
+    data class Media(val sourceId: Long, val ref: String) : Request {
+        override val version: Int = 1
+        override val responseKind get() = SandboxResponse.Kind.MEDIA
     }
 
     private const val MAX_REQUEST_CHARS = 16 * 1024
