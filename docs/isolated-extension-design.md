@@ -87,8 +87,8 @@ details, chapter and page requests, and the decoder validates their response
 types, with message, list and text limits. An experimental catalogue adapter
 maps these responses into source/search/detail/chapter objects using namespaced
 opaque references. Experimental discovery rechecks grants for every request and
-persists source ownership and rejects IDs colliding with a caller-supplied
-reserved set unless already bound to the same source. It is not registered with
+persists source ownership and rejects all live source-ID collisions; historical
+stub IDs are accepted only when already bound to the same source. It is not registered with
 the app: references must never be
 fetched directly as URLs, and source ID collision checks, filters, cover images,
 downloads and production registration of installation ownership are not yet implemented. The

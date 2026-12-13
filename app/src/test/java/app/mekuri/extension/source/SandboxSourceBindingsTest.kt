@@ -18,7 +18,8 @@ class SandboxSourceBindingsTest {
         store.claim(packageId, listOf(7), setOf(id)) shouldBe false
         store.claim(packageId, listOf(7), emptySet()) shouldBe true
         val reopened = SandboxSourceBindings(directory.toFile())
-        reopened.claim(packageId, listOf(7), setOf(id)) shouldBe true
+        reopened.claim(packageId, listOf(7), emptySet(), setOf(id)) shouldBe true
+        reopened.claim(packageId, listOf(7), setOf(id)) shouldBe false
         directory.resolve("$id.binding").toFile().writeText("other.package\n7")
         reopened.claim(packageId, listOf(7), emptySet()) shouldBe false
     }

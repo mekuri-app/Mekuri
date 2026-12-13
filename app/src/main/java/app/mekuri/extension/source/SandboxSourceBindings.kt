@@ -9,15 +9,15 @@ import java.nio.file.StandardCopyOption
 // KMK -->
 /**
  * Persistent sandbox source ownership. Bindings are retained after uninstall so library IDs
- * cannot silently be reassigned. Callers must supply all existing non-sandbox and historical
- * source IDs, and must not publish a source unless its entire package claims successfully.
+ * cannot silently be reassigned. Callers must supply all currently live non-sandbox IDs and
+ * all historical stub IDs, and must not publish a source unless its entire package claims successfully.
  */
 internal class SandboxSourceBindings(private val directory: File) {
     init {
         require(directory.isDirectory || directory.mkdirs()) { "Cannot create source binding directory" }
     }
 
-    fun claim(packageId: String, localIds: List<Long>, reserved: Set<Long>): Boolean {
+    fun claim(packageId: String, localIds: List<Long>, reservedLive: Set<Long>, historical: Set<Long> = emptySet()): Boolean {
         require(SignedExtensionPackage.isValidId(packageId) && localIds.size <= 32 && localIds.distinct().size == localIds.size)
         val identities = localIds.map { local -> SandboxSourceIdentity.id(packageId, local) to local }
         require(identities.map { it.first }.distinct().size == identities.size) { "Package has colliding source IDs" }
@@ -26,11 +26,12 @@ internal class SandboxSourceBindings(private val directory: File) {
             require(existing <= MAX_BINDINGS) { "Too many source bindings" }
             val absent = mutableListOf<Pair<Long, Long>>()
             identities.forEach { (id, local) ->
+                if (id in reservedLive) return@locked false
                 val file = file(id)
                 if (file.exists()) {
                     if (read(file) != "$packageId\n$local") return@locked false
                 } else {
-                    if (id in reserved) return@locked false
+                    if (id in historical) return@locked false
                     absent += id to local
                 }
             }

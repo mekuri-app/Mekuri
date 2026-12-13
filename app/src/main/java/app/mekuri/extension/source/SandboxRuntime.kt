@@ -8,7 +8,7 @@ import app.mekuri.sandbox.ExtensionProcessSupervisor
 // KMK -->
 /**
  * Experimental source discovery, not connected to AndroidSourceManager or the installer UI.
- * The eventual registrar must include existing persisted source IDs in [reservedSourceIds]
+ * The eventual registrar must supply all live non-sandbox and persisted historical IDs,
  * and refresh when grants or packages change.
  */
 internal class SandboxRuntime(
@@ -17,7 +17,7 @@ internal class SandboxRuntime(
     private val bindings: SandboxSourceBindings,
 ) {
     /** Call off the main thread; a broken package is reported and does not hide other packages. */
-    fun discover(reservedSourceIds: Set<Long>): Snapshot {
+    fun discover(reservedSourceIds: Set<Long>, historicalSourceIds: Set<Long> = emptySet()): Snapshot {
         val failures = mutableMapOf<String, String>()
         val candidates = mutableListOf<Candidate>()
         installations.installedIds().forEach { packageId ->
@@ -56,7 +56,7 @@ internal class SandboxRuntime(
         candidates.groupBy { it.packageId }.forEach { (packageId, entries) ->
             if (packageId !in failures) {
                 try {
-                    if (!bindings.claim(packageId, entries.map { it.localId }, reservedSourceIds)) {
+                    if (!bindings.claim(packageId, entries.map { it.localId }, reservedSourceIds, historicalSourceIds)) {
                         failures[packageId] = "Sandbox source ID collision"
                     }
                 } catch (_: Exception) {
