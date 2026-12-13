@@ -3,8 +3,8 @@
 Status: **incomplete and unavailable to users**. An experimental unexported
 one-shot isolated service and debug probe can load a controlled fixture through the
 `sandbox-sdk` interface and a network callback. The service is not connected to
-the installer or source manager. The experimental host supervisor is not yet
-integrated into production and the network broker is incomplete. Existing private extensions are stored in Mekuri's
+the user-facing installer. Experimental source-manager registration and host
+supervision exist, but the network broker and runtime are incomplete. Existing private extensions are stored in Mekuri's
 private directory but are loaded into the app process and have the app's
 permissions. They must not be described as isolated or automatically migrated
 into an unverified sandbox. The release workflow deliberately blocks r3 and later
@@ -35,10 +35,10 @@ fingerprint confirmation and serializes revocation with install/update operation
 An experimental installation registry records the owning repository and explicit
 per-package host grants, blocks execution while installation is pending, recovers
 only exact signed-index bytes, and restricts updates to the owning repository.
-The registry is not yet wired into any user interface or source manager.
+The registry is not yet wired into a user interface.
 An experimental periodic WorkManager worker can update all trusted repositories,
-but scheduling is intentionally not enabled until the installer and trust UI are
-integrated. Interactive key enrollment/revocation, migration and production
+but scheduling currently only occurs after an internal installation; there is no
+user-facing installer or trust UI yet. Interactive key enrollment/revocation, migration and production
 execution are not implemented. Revocation may have to wait for ongoing network
 operations to finish; WorkManager scheduling and cancellation still need on-device
 end-to-end tests.
@@ -54,7 +54,7 @@ streaming helper and experimental UID-checked callback use bounded workers and
 reliable pipes to report partial failures, but are not connected to image requests
 or the reader. A one-shot media path writes to a bounded host-private cache file,
 discarding partial output. An experimental reader loader transfers that file
-to the existing size-limited chapter cache, but sources are not registered and
+to the existing size-limited chapter cache, but user-facing installation,
 downloads and cover images are not integrated. Pipe lifecycle, cancellation and large media need further
 adversarial and device testing. This is not a complete broker: production session lifecycle, persistent
 grants, time-based rate limits, DNS and platform adversarial testing, media, and
@@ -75,7 +75,7 @@ already-trusted key, serializes sessions, restricts the network callback to the
 isolated UID, enforces a deadline, revokes grants and checks binder death before
 allowing a new session. If cleanup cannot be confirmed, it refuses further
 sessions until app restart. It requires caller-provided trusted keys and host
-grants; there is no enrollment UI or source-manager integration. Resource
+grants; there is no enrollment UI and source-manager integration remains experimental. Resource
 exhaustion, OS lifecycle races and actual device behavior need further testing.
 The service is not a usable extension runtime.
 
@@ -88,10 +88,10 @@ types, with message, list and text limits. An experimental catalogue adapter
 maps these responses into source/search/detail/chapter objects using namespaced
 opaque references. Experimental discovery rechecks grants for every request and
 persists source ownership and rejects all live source-ID collisions; historical
-stub IDs are accepted only when already bound to the same source. It is not registered with
-the app: references must never be
-fetched directly as URLs, and source ID collision checks, filters, cover images,
-downloads and production registration of installation ownership are not yet implemented. The
+stub IDs are accepted only when already bound to the same source. It now has an
+experimental source-manager integration but no user-facing install flow. References must never be
+fetched directly as URLs. Collision handling needs further race and migration testing;
+filters, cover images, downloads and a user-facing installer are not yet implemented. The
 emulator fixture exercises the signed package, SDK, callback and adapter; it is
 not a repository ecosystem, production runtime or compatibility layer.
 

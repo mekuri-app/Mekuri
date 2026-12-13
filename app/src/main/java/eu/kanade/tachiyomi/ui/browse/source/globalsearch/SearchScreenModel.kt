@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.ui.browse.source.globalsearch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.produceState
+import app.mekuri.extension.source.SandboxSource
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import eu.kanade.domain.source.service.SourcePreferences
@@ -85,6 +86,10 @@ abstract class SearchScreenModel(
                 extension.sources.forEach { source ->
                     put(source.id, minOf(get(source.id) ?: Int.MAX_VALUE, rank))
                 }
+            }
+            sourceManager.getVisibleSources().filterIsInstance<SandboxSource>().forEach { source ->
+                val rank = order[source.packageId] ?: return@forEach
+                put(source.id, minOf(get(source.id) ?: Int.MAX_VALUE, rank))
             }
         }
     }
@@ -183,11 +188,12 @@ abstract class SearchScreenModel(
         }
 
         // SY -->
+        val sandboxSources = enabledSources.filterIsInstance<SandboxSource>().filter { it.packageId == filter }
         val filteredSourceIds = extensionManager.installedExtensionsFlow.value
             .filter { it.pkgName == filter }
             .flatMap { it.sources }
             .map { it.id }
-        return enabledSources.filter { it.id in filteredSourceIds }
+        return enabledSources.filter { it.id in filteredSourceIds || it in sandboxSources }
         // SY <--
     }
 

@@ -12,6 +12,7 @@ import app.mekuri.extension.packageformat.PrivatePackageStore
 import app.mekuri.extension.packageformat.RepositoryTrustStore
 import app.mekuri.extension.packageformat.SandboxInstallationRegistry
 import app.mekuri.extension.packageformat.TrustedSandboxRepositories
+import app.mekuri.extension.source.SandboxEnvironment
 import eu.kanade.tachiyomi.extension.util.ExtensionLoader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
@@ -34,6 +35,7 @@ class SandboxUpdateWorker(context: Context, parameters: WorkerParameters) : Coro
                 val repositories = TrustedSandboxRepositories(trust, File(directory, "repositories"), packages)
                 SandboxInstallationRegistry(File(directory, "installations"), trust, packages, repositories).updateAll()
             }
+            if (result.updated.isNotEmpty()) SandboxEnvironment.changed()
             if (result.failed.isEmpty()) Result.success() else Result.retry()
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e

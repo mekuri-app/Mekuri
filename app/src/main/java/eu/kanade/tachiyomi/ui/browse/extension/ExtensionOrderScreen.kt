@@ -18,12 +18,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import app.mekuri.extension.source.SandboxSource
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.extension.ExtensionManager
+import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
@@ -38,9 +40,14 @@ class ExtensionOrderScreen : Screen() {
         val preferences = Injekt.get<SourcePreferences>()
         val manager = Injekt.get<ExtensionManager>()
         val extensions by manager.installedExtensionsFlow.collectAsState()
+        val sourceManager = Injekt.get<SourceManager>()
+        val sources by sourceManager.sources.collectAsState(initial = emptyList())
         val saved by preferences.extensionOrder.changes().collectAsState(initial = preferences.extensionOrder.get())
-        val byPackage = extensions.associateBy { it.pkgName }
-        val alphabetic = extensions.sortedBy { it.name.lowercase() }.map { it.pkgName }
+        val byPackage = buildMap {
+            extensions.forEach { put(it.pkgName, it.name) }
+            sources.filterIsInstance<SandboxSource>().forEach { putIfAbsent(it.packageId, it.name) }
+        }
+        val alphabetic = byPackage.entries.sortedBy { it.value.lowercase() }.map { it.key }
         val order = orderedExtensionPackages(saved, alphabetic)
 
         fun move(from: Int, to: Int) {
@@ -66,12 +73,12 @@ class ExtensionOrderScreen : Screen() {
                     )
                 }
                 itemsIndexed(order, key = { _, pkg -> pkg }) { index, pkg ->
-                    val extension = byPackage[pkg] ?: return@itemsIndexed
+                    val name = byPackage[pkg] ?: return@itemsIndexed
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(text = extension.name, modifier = Modifier.weight(1f))
+                        Text(text = name, modifier = Modifier.weight(1f))
                         IconButton(onClick = { move(index, index - 1) }, enabled = index > 0) {
                             Icon(Icons.Outlined.ArrowUpward, stringResource(KMR.strings.mekuri_move_up))
                         }

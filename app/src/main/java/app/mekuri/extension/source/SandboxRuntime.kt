@@ -7,8 +7,8 @@ import app.mekuri.sandbox.ExtensionProcessSupervisor
 
 // KMK -->
 /**
- * Experimental source discovery, not connected to AndroidSourceManager or the installer UI.
- * The eventual registrar must supply all live non-sandbox and persisted historical IDs,
+ * Experimental source discovery; the installer and trust UI are not yet connected.
+ * Registrars must supply all live non-sandbox and persisted historical IDs,
  * and refresh when grants or packages change.
  */
 internal class SandboxRuntime(

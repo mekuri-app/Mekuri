@@ -20,12 +20,11 @@ import java.util.Base64
 
 // KMK -->
 /**
- * Experimental data-only catalogue adapter; not registered with the app's source manager.
- * Cover and page media, filters, downloads, installation ownership, and source ID collision
- * handling remain required before it is safe to expose in the UI.
+ * Experimental data-only catalogue adapter. Covers, filters, downloads, and additional
+ * compatibility and security testing remain required before it is safe to expose in the UI.
  */
 internal class SandboxSource(
-    packageId: String,
+    val packageId: String,
     private val source: SandboxResponse.Source,
     private val media: ((SandboxRequest.Media) -> File)? = null,
     private val invoke: (SandboxRequest.Request) -> SandboxResponse.Result,

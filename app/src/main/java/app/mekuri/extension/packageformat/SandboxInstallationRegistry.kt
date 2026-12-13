@@ -14,7 +14,7 @@ import java.nio.file.StandardCopyOption
 /**
  * Experimental installation ownership and exact-host grants. The caller must show the user
  * the package, repository and host list and obtain explicit consent before [install]. This
- * registry is not connected to UI or source registration. All uses of an installed extension
+ * registry is not connected to a user-facing installer. All uses of an installed extension
  * must run inside [withInstalled], including media, and must not retain the grant afterwards.
  */
 internal class SandboxInstallationRegistry(

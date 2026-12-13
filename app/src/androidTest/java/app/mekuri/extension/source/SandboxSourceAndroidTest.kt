@@ -18,13 +18,19 @@ import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.reader.loader.SandboxPageCache
 import eu.kanade.tachiyomi.ui.reader.loader.SandboxPageLoader
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import tachiyomi.domain.source.repository.SourceRepository
+import tachiyomi.domain.source.service.SourceManager
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import java.io.File
 import java.security.KeyPairGenerator
 import java.security.MessageDigest
@@ -33,6 +39,81 @@ import java.util.zip.ZipFile
 
 @RunWith(AndroidJUnit4::class)
 class SandboxSourceAndroidTest {
+    @Test
+    fun installedSandboxSourcesBecomeDiscoverableAndDisappearAfterRevocation() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager = Injekt.get<SourceManager>()
+        withTimeout(30_000) { manager.isInitialized.first { it } }
+        val directory = context.cacheDir.resolve("sandbox-registration-${System.nanoTime()}")
+        check(directory.mkdirs())
+        val root = context.noBackupFilesDir.resolve("sandbox-extensions")
+        val suffix = "p${System.nanoTime()}"
+        val packageId = "test.registration.$suffix"
+        val repositoryId = "test.repository.$suffix"
+        val sourceId = SandboxSourceIdentity.id(packageId, 1)
+        val trust = RepositoryTrustStore(root.resolve("trust"))
+        val packages = PrivatePackageStore(root.resolve("packages"))
+        var installations: SandboxInstallationRegistry? = null
+        try {
+            val apk = InstrumentationRegistry.getInstrumentation().context.applicationInfo.sourceDir
+            val dex = ZipFile(apk).use { zip ->
+                val marker = "Lapp/mekuri/extension/EntryPoint;"
+                zip.entries().asSequence().filter { it.name.matches(Regex("classes[0-9]*\\.dex")) }
+                    .map { entry -> zip.getInputStream(entry).use { it.readBytes() } }
+                    .first { it.toString(Charsets.ISO_8859_1).contains(marker) }
+            }
+            val keys = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+            val archive = TestPackageFactory.create(directory, packageId, 1, dex, keys).readBytes()
+            val hash = MessageDigest.getInstance("SHA-256").digest(archive).joinToString("") { "%02x".format(it) }
+            val index = """{"format":1,"id":"$repositoryId","sequence":1,"packages":[{"id":"$packageId","version":1,"sha256":"$hash","url":"https://example.com/package"}]}""".toByteArray()
+            val signature = Signature.getInstance("SHA256withRSA").run {
+                initSign(keys.private)
+                update(index)
+                sign()
+            }
+            val repository = RepositoryTrustStore.Repository(
+                repositoryId,
+                "https://example.com/index",
+                "https://example.com/signature",
+                setOf("example.com"),
+                keys.public,
+            )
+            trust.enroll(repository, RepositoryTrustStore.fingerprint(keys.public))
+            val repositories = TrustedSandboxRepositories(trust, root.resolve("repositories"), packages) { url ->
+                when (url) {
+                    repository.indexUrl -> index
+                    repository.signatureUrl -> signature
+                    else -> archive
+                }
+            }
+            val registry = SandboxInstallationRegistry(root.resolve("installations"), trust, packages, repositories)
+            installations = registry
+            registry.install(repositoryId, packageId, setOf("example.com"))
+            SandboxEnvironment.changed()
+            val source = withTimeout(45_000) {
+                manager.sources.first { list -> list.any { it.id == sourceId } }.single { it.id == sourceId }
+            }
+            assertEquals("Fixture", source.name)
+            val browse = Injekt.get<SourceRepository>()
+            withTimeout(15_000) { browse.getOnlineSources().first { list -> list.any { it.id == sourceId } } }
+            assertEquals("Fixture", source.getSearchManga(1, "fixture", FilterList()).mangas.single().title)
+            assertTrue(registry.revoke(packageId))
+            SandboxEnvironment.changed()
+            withTimeout(45_000) { manager.sources.first { list -> list.none { it.id == sourceId } } }
+        } finally {
+            installations?.revoke(packageId)
+            trust.revoke(repositoryId)
+            SandboxEnvironment.changed()
+            root.resolve("packages/$packageId.mext").delete()
+            root.resolve("packages/.$packageId.lock").delete()
+            root.resolve("repositories/$repositoryId.index-state").delete()
+            root.resolve("repositories/.$repositoryId.lock").delete()
+            root.resolve("bindings/$sourceId.binding").delete()
+            directory.deleteRecursively()
+        }
+        Unit
+    }
+
     @Test
     fun signedPrivateFixtureCanSearchAndDescribeChaptersThroughTheIsolatedAdapter() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()

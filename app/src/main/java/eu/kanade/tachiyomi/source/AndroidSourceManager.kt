@@ -3,6 +3,8 @@
 package eu.kanade.tachiyomi.source
 
 import android.content.Context
+import app.mekuri.extension.source.SandboxEnvironment
+import app.mekuri.extension.source.SandboxSource
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.extension.ExtensionManager
@@ -30,6 +32,7 @@ import exh.source.MERGED_SOURCE_ID
 import exh.source.NHENTAI_IDS
 import exh.source.PURURIN_IDS
 import exh.source.handleSourceLibrary
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -39,9 +42,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.runInterruptible
 import tachiyomi.domain.manga.interactor.GetMergedReferencesById
 import tachiyomi.domain.source.model.StubSource
 import tachiyomi.domain.source.repository.StubSourceRepository
@@ -93,6 +98,7 @@ class AndroidSourceManager(
                 ) { (a, b), c -> Triple(a, b, c) }
                 // KMK <--
                 // SY <--
+                .combine(SandboxEnvironment.changes) { values, _ -> values }
                 .collectLatest { (extensions, enableExhentai/* KMK --> */, isHentaiEnabled/* KMK <-- */) ->
                     val mutableMap = ConcurrentHashMap<Long, Source>(
                         mapOf(
@@ -143,8 +149,35 @@ class AndroidSourceManager(
                             registerStubSource(StubSource.from(it))
                         }
                     }
-                    sourcesMapFlow.value = mutableMap
+                    // Keep existing sandbox sources visible while a refresh runs; their grants
+                    // are checked again for every operation, including after revocation.
+                    val initial = ConcurrentHashMap(mutableMap)
+                    if (extensionManager.sandboxModeActive) {
+                        sourcesMapFlow.value.values.filterIsInstance<SandboxSource>().forEach { initial.putIfAbsent(it.id, it) }
+                    }
+                    sourcesMapFlow.value = initial
                     _isInitialized.value = true
+                    if (extensionManager.sandboxModeActive) {
+                        try {
+                            val historical = sourceRepository.subscribeAll().first().mapTo(mutableSetOf()) { it.id }
+                            val result = runInterruptible(Dispatchers.IO) {
+                                SandboxEnvironment(context).discover(mutableMap.keys.toSet(), historical)
+                            }
+                            result.failures.forEach { (packageId, reason) ->
+                                this@AndroidSourceManager.xLogE("Sandbox source discovery failed: $packageId ($reason)")
+                            }
+                            val updated = ConcurrentHashMap(mutableMap)
+                            result.sources.forEach { source ->
+                                check(updated.putIfAbsent(source.id, source) == null) { "Sandbox source ID collision" }
+                                registerStubSource(StubSource.from(source))
+                            }
+                            sourcesMapFlow.value = updated
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            this@AndroidSourceManager.xLogE("Sandbox source discovery failed", e)
+                        }
+                    }
                 }
         }
 
@@ -224,7 +257,7 @@ class AndroidSourceManager(
     override fun getOnlineSources() = sourcesMapFlow.value.values.filterIsInstance<HttpSource>()
 
     override fun getStubSources(): List<StubSource> {
-        val onlineSourceIds = getOnlineSources().map { it.id }
+        val onlineSourceIds = sourcesMapFlow.value.values.filter { it is HttpSource || it is SandboxSource }.map { it.id }
         return stubSourcesMap.values.filterNot { it.id in onlineSourceIds }
     }
 
