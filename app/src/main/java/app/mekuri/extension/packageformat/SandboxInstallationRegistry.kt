@@ -69,6 +69,16 @@ internal class SandboxInstallationRegistry(
         }
     }
 
+    /** Includes interrupted installs so a user-facing manager can retry or revoke them. */
+    fun grants(): List<Grant> = locked {
+        recordIds().sorted().map { id ->
+            val record = checkNotNull(read(id))
+            Grant(record.id, record.repositoryId, record.hosts.toSet(), record.active)
+        }
+    }
+
+    data class Grant(val packageId: String, val repositoryId: String, val hosts: Set<String>, val active: Boolean)
+
     fun installedIds(): List<String> = locked { activeRecords().map { it.id }.sorted() }
 
     /** Only the owning repository may update each package, even if repositories share a key. */

@@ -302,11 +302,13 @@ class SignedExtensionPackageTest {
         val selectedV1 = repositories.catalog(first.id).select(id)
         assertThrows(IllegalArgumentException::class.java) { registry.install(selectedV1, setOf("reader.example")) }
         registry.installedIds() shouldBe emptyList()
+        registry.grants() shouldBe listOf(SandboxInstallationRegistry.Grant(id, first.id, setOf("reader.example"), active = false))
         assertThrows(IllegalStateException::class.java) { registry.withInstalled(id) { _, _ -> } }
         assertThrows(IllegalStateException::class.java) { registry.install(selectedV1, setOf("other.example")) }
         content["https://example.com/package"] = version1
         registry.install(selectedV1, setOf("reader.example")).version shouldBe 1
         registry.installedIds() shouldBe listOf(id)
+        registry.grants() shouldBe listOf(SandboxInstallationRegistry.Grant(id, first.id, setOf("reader.example"), active = true))
         registry.withInstalled(id) { repo, hosts ->
             repo.id shouldBe first.id
             hosts shouldBe setOf("reader.example")
@@ -320,6 +322,7 @@ class SignedExtensionPackageTest {
         registry.updateAll().updated shouldBe mapOf(first.id to listOf(id))
         packages.load(id, key.public)!!.manifest.version shouldBe 2
         registry.revoke(id) shouldBe true
+        registry.grants() shouldBe emptyList()
         assertThrows(IllegalStateException::class.java) { registry.withInstalled(id) { _, _ -> } }
         fetched.clear()
         val selectedV2 = repositories.catalog(first.id).select(id)

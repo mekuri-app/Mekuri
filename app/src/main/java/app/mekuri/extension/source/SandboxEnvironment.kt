@@ -32,6 +32,13 @@ internal class SandboxEnvironment(context: Context) {
         changed()
     }
 
+    /** Snapshots for a future trust manager. Operations must revalidate before acting on them. */
+    fun trustedRepositories(): List<TrustedSandboxRepositories.RepositoryIdentity> = trust.ids().map { id ->
+        trust.withTrusted(id) { TrustedSandboxRepositories.RepositoryIdentity.from(it) }
+    }
+
+    fun installationGrants() = installations.grants()
+
     /** Fetch a signed catalog after repository trust has been explicitly enrolled. */
     fun catalog(repositoryId: String) = repositories.catalog(repositoryId)
 
