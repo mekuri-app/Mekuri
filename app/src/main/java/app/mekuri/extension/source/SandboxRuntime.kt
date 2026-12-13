@@ -8,12 +8,13 @@ import app.mekuri.sandbox.ExtensionProcessSupervisor
 // KMK -->
 /**
  * Experimental source discovery, not connected to AndroidSourceManager or the installer UI.
- * The eventual registrar must include existing persisted source IDs in [reservedSourceIds],
- * retain stable ownership mappings, and refresh when grants or packages change.
+ * The eventual registrar must include existing persisted source IDs in [reservedSourceIds]
+ * and refresh when grants or packages change.
  */
 internal class SandboxRuntime(
     private val installations: SandboxInstallationRegistry,
     private val supervisor: ExtensionProcessSupervisor,
+    private val bindings: SandboxSourceBindings,
 ) {
     /** Call off the main thread; a broken package is reported and does not hide other packages. */
     fun discover(reservedSourceIds: Set<Long>): Snapshot {
@@ -39,7 +40,7 @@ internal class SandboxRuntime(
                             supervisor.invoke(packageId, repository.key, request, hosts)
                         }
                     }
-                    candidates += Candidate(packageId, source)
+                    candidates += Candidate(packageId, info.id, source)
                 }
             } catch (e: InterruptedException) {
                 throw e
@@ -49,16 +50,25 @@ internal class SandboxRuntime(
             }
         }
         val collisions = candidates.groupBy { it.source.id }
-            .filter { (id, entries) -> id in reservedSourceIds || entries.size > 1 }
+            .filterValues { entries -> entries.size > 1 }
             .values.flatten().map { it.packageId }.toSet()
         collisions.forEach { failures[it] = "Sandbox source ID collision" }
-        return Snapshot(
-            candidates.filterNot { it.packageId in failures }.map { it.source },
-            failures,
-        )
+        candidates.groupBy { it.packageId }.forEach { (packageId, entries) ->
+            if (packageId !in failures) {
+                try {
+                    if (!bindings.claim(packageId, entries.map { it.localId }, reservedSourceIds)) {
+                        failures[packageId] = "Sandbox source ID collision"
+                    }
+                } catch (_: Exception) {
+                    if (Thread.currentThread().isInterrupted) throw InterruptedException("Sandbox discovery cancelled")
+                    failures[packageId] = "Sandbox source binding failed"
+                }
+            }
+        }
+        return Snapshot(candidates.filterNot { it.packageId in failures }.map { it.source }, failures)
     }
 
     data class Snapshot(val sources: List<SandboxSource>, val failures: Map<String, String>)
-    private data class Candidate(val packageId: String, val source: SandboxSource)
+    private data class Candidate(val packageId: String, val localId: Long, val source: SandboxSource)
 }
 // KMK <--
