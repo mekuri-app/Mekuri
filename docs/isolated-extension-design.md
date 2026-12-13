@@ -141,6 +141,11 @@ must not be silently equated with those packages.
 - A compatible story for CAPTCHA, WebView, downloads, source-specific settings,
   native libraries, saved source IDs and user consent. These features cannot be
   assumed to work in an isolated process. Unsupported features must fail closed.
+  In particular, the existing download queue accepts only HTTP sources and its
+  restore path clears persisted entries after looking up sources. Sandbox source
+  discovery is asynchronous, so download support must wait for discovery and
+  preserve entries for temporarily unavailable or revoked sources; simply
+  widening the source type would risk losing a queued download on restart.
 - Adversarial and device integration tests: verify the isolated UID cannot read
   the host database, preferences or other extensions; deny unauthorized network
   destinations and broker calls; test crashes, oversized responses, update
