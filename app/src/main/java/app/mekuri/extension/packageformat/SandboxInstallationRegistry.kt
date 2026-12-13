@@ -31,16 +31,18 @@ internal class SandboxInstallationRegistry(
     fun install(selection: TrustedSandboxRepositories.Selection, approvedHosts: Set<String>): SignedExtensionPackage.Manifest {
         val repositoryId = selection.repository.id
         val packageId = selection.packageEntry.id
+        val enrollmentId = selection.repository.enrollmentId
+        require(RepositoryTrustStore.isEnrollmentId(enrollmentId)) { "Repository requires a new explicit enrollment" }
         require(SignedExtensionPackage.isValidId(repositoryId) && SignedExtensionPackage.isValidId(packageId))
         val hosts = approvedHosts.toSet()
         ExtensionNetworkPolicy(hosts)
         return locked {
             val old = read(packageId)
             if (old == null) require(recordIds().size < MAX_INSTALLATIONS) { "Too many sandbox installations" }
-            check(old == null || (!old.active && old.repositoryId == repositoryId && old.hosts.toSet() == hosts)) {
+            check(old == null || (!old.active && old.repositoryId == repositoryId && old.enrollmentId == enrollmentId && old.hosts.toSet() == hosts)) {
                 "Package already has a different or active installation grant"
             }
-            val pending = Record(1, packageId, repositoryId, hosts.sorted(), active = false)
+            val pending = Record(2, packageId, repositoryId, hosts.sorted(), active = false, enrollmentId = enrollmentId)
             write(pending)
             val installed = repositories.installOrRecover(selection)
             write(pending.copy(active = true))
@@ -64,6 +66,9 @@ internal class SandboxInstallationRegistry(
         val record = checkNotNull(read(packageId)) { "Sandbox package is not installed" }
         check(record.active) { "Sandbox installation is incomplete" }
         trust.withTrusted(record.repositoryId) { repository ->
+            check(RepositoryTrustStore.isEnrollmentId(record.enrollmentId) && record.enrollmentId == repository.enrollmentId) {
+                "Sandbox installation requires renewed consent"
+            }
             checkNotNull(packages.load(packageId, repository.key)) { "Sandbox package is missing" }
             action(repository, record.hosts.toSet())
         }
@@ -83,7 +88,10 @@ internal class SandboxInstallationRegistry(
 
     /** Only the owning repository may update each package, even if repositories share a key. */
     fun updateAll(): TrustedSandboxRepositories.BatchResult = locked {
-        val allowed = activeRecords().groupBy { it.repositoryId }.mapValues { (_, records) -> records.map { it.id }.toSet() }
+        val allowed = activeRecords().filter { RepositoryTrustStore.isEnrollmentId(it.enrollmentId) }
+            .groupBy { it.repositoryId }.mapValues { (_, records) ->
+                records.groupBy { it.enrollmentId }.mapValues { (_, grants) -> grants.map { it.id }.toSet() }
+            }
         repositories.updateAll(allowed)
     }
 
@@ -118,9 +126,13 @@ internal class SandboxInstallationRegistry(
             .onUnmappableCharacter(CodingErrorAction.REPORT)
             .decode(ByteBuffer.wrap(data)).toString()
         val record = json.decodeFromString<Record>(text)
-        require(record.format == 1 && record.id == packageId && SignedExtensionPackage.isValidId(record.repositoryId)) {
+        require(record.format in 1..2 && record.id == packageId && SignedExtensionPackage.isValidId(record.repositoryId)) {
             "Invalid sandbox installation record"
         }
+        require(
+            (record.format == 1 && record.enrollmentId.isEmpty()) ||
+                (record.format == 2 && RepositoryTrustStore.isEnrollmentId(record.enrollmentId)),
+        ) { "Invalid sandbox grant enrollment identity" }
         require(record.hosts.size == record.hosts.distinct().size) { "Duplicate sandbox host grants" }
         ExtensionNetworkPolicy(record.hosts.toSet())
         return record
@@ -153,7 +165,14 @@ internal class SandboxInstallationRegistry(
     }
 
     @Serializable
-    private data class Record(val format: Int, val id: String, val repositoryId: String, val hosts: List<String>, val active: Boolean)
+    private data class Record(
+        val format: Int,
+        val id: String,
+        val repositoryId: String,
+        val hosts: List<String>,
+        val active: Boolean,
+        val enrollmentId: String = "",
+    )
 
     private companion object {
         const val MAX_RECORD_BYTES = 16 * 1024

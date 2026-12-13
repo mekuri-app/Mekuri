@@ -352,6 +352,16 @@ class SignedExtensionPackageTest {
         registry.install(selectedV2, setOf("reader.example")).version shouldBe 2
         trust.revoke(first.id)
         assertThrows(IllegalStateException::class.java) { registry.withInstalled(id) { _, _ -> } }
+        trust.enroll(first, fingerprint)
+        assertThrows(IllegalStateException::class.java) { registry.withInstalled(id) { _, _ -> } }
+        fetched.clear()
+        registry.updateAll().updated shouldBe emptyMap()
+        fetched shouldBe emptyList()
+        val reapproved = repositories.catalog(first.id).select(id)
+        assertThrows(IllegalStateException::class.java) { registry.install(reapproved, setOf("reader.example")) }
+        registry.revoke(id) shouldBe true
+        registry.install(reapproved, setOf("reader.example")).version shouldBe 2
+        registry.withInstalled(id) { _, hosts -> hosts shouldBe setOf("reader.example") }
     }
 
     @Test
@@ -405,6 +415,8 @@ class SignedExtensionPackageTest {
         assertThrows(IllegalArgumentException::class.java) { registry.install(selectedV2, setOf("reader.example")) }
         downloads shouldBe 0
         val reviewed = repositories.catalog(repo.id).select(id)
+        assertThrows(IllegalStateException::class.java) { registry.install(reviewed, setOf("reader.example")) }
+        registry.revoke(id) shouldBe true
         registry.install(reviewed, setOf("reader.example")).version shouldBe 2
         downloads shouldBe 1
         registry.withInstalled(id) { _, hosts -> hosts shouldBe setOf("reader.example") }

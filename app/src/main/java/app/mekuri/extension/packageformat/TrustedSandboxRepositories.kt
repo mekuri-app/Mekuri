@@ -41,6 +41,7 @@ internal class TrustedSandboxRepositories(
         val signatureUrl: String,
         val allowedHosts: Set<String>,
         val fingerprint: String,
+        val enrollmentId: String,
     ) {
         companion object {
             fun from(repository: RepositoryTrustStore.Repository) = RepositoryIdentity(
@@ -49,6 +50,7 @@ internal class TrustedSandboxRepositories(
                 repository.signatureUrl,
                 repository.allowedHosts.toSet(),
                 RepositoryTrustStore.fingerprint(repository.key),
+                repository.enrollmentId,
             )
         }
     }
@@ -68,7 +70,7 @@ internal class TrustedSandboxRepositories(
         }
 
     /** Refresh every enrolled repository, without installing new packages. */
-    fun updateAll(allowedByRepository: Map<String, Set<String>>? = null): BatchResult {
+    fun updateAll(allowedByRepository: Map<String, Map<String, Set<String>>>? = null): BatchResult {
         val failed = mutableSetOf<String>()
         val updated = mutableMapOf<String, List<String>>()
         checkInterrupted()
@@ -81,7 +83,18 @@ internal class TrustedSandboxRepositories(
         ids.forEach { id ->
             checkInterrupted()
             try {
-                val result = update(id, allowedByRepository?.getValue(id))
+                val result = if (allowedByRepository == null) {
+                    update(id)
+                } else {
+                    trust.withTrusted(id) { repository ->
+                        val allowed = allowedByRepository.getValue(id)[repository.enrollmentId].orEmpty()
+                        if (allowed.isEmpty()) {
+                            SandboxRepositoryUpdater.Result(emptyList(), emptyMap())
+                        } else {
+                            updater(repository).update(repository.indexUrl, repository.signatureUrl, repository.id, repository.key, allowed)
+                        }
+                    }
+                }
                 if (result.failed.isNotEmpty()) failed += id
                 if (result.updated.isNotEmpty()) updated[id] = result.updated
             } catch (e: InterruptedException) {

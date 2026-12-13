@@ -15,6 +15,7 @@ import java.security.PublicKey
 import java.security.interfaces.RSAPublicKey
 import java.security.spec.X509EncodedKeySpec
 import java.util.Base64
+import java.util.UUID
 
 // KMK -->
 /**
@@ -34,10 +35,13 @@ internal class RepositoryTrustStore(private val directory: File) {
         val signatureUrl: String,
         val allowedHosts: Set<String>,
         val key: PublicKey,
+        /** Unique per explicit enrollment; old grants must not revive after revocation. */
+        val enrollmentId: String = "",
     )
 
     /** Never silently replaces existing trust, including URLs and host grants. */
     fun enroll(repository: Repository, confirmedFingerprint: String) {
+        require(repository.enrollmentId.isEmpty()) { "Enrollment identity is assigned by the trust store" }
         val normalized = validate(repository)
         require(fingerprint(normalized.key) == confirmedFingerprint) { "Repository fingerprint was not confirmed" }
         locked {
@@ -45,12 +49,13 @@ internal class RepositoryTrustStore(private val directory: File) {
             check(!destination.exists()) { "Repository is already enrolled" }
             require(idsUnlocked().size < MAX_REPOSITORIES) { "Too many trusted repositories" }
             val stored = Stored(
-                format = 1,
+                format = 2,
                 id = normalized.id,
                 indexUrl = normalized.indexUrl,
                 signatureUrl = normalized.signatureUrl,
                 allowedHosts = normalized.allowedHosts.sorted(),
                 key = Base64.getEncoder().encodeToString(normalized.key.encoded),
+                enrollmentId = UUID.randomUUID().toString(),
             )
             val bytes = json.encodeToString(stored).toByteArray(Charsets.UTF_8)
             require(bytes.size <= MAX_RECORD_BYTES)
@@ -100,10 +105,14 @@ internal class RepositoryTrustStore(private val directory: File) {
             .onUnmappableCharacter(CodingErrorAction.REPORT)
             .decode(ByteBuffer.wrap(bytes)).toString()
         val stored = json.decodeFromString<Stored>(text)
-        require(stored.format == 1 && stored.id == id && stored.key.length <= MAX_KEY_CHARS) { "Invalid trust record" }
+        require(stored.format in 1..2 && stored.id == id && stored.key.length <= MAX_KEY_CHARS) { "Invalid trust record" }
+        require(
+            (stored.format == 1 && stored.enrollmentId.isEmpty()) ||
+                (stored.format == 2 && isEnrollmentId(stored.enrollmentId)),
+        ) { "Invalid trust enrollment identity" }
         val encodedKey = Base64.getDecoder().decode(stored.key)
         val key = KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(encodedKey))
-        action(validate(Repository(id, stored.indexUrl, stored.signatureUrl, stored.allowedHosts.toSet(), key)))
+        action(validate(Repository(id, stored.indexUrl, stored.signatureUrl, stored.allowedHosts.toSet(), key, stored.enrollmentId)))
     }
 
     private fun validate(repository: Repository): Repository {
@@ -145,6 +154,7 @@ internal class RepositoryTrustStore(private val directory: File) {
         val signatureUrl: String,
         val allowedHosts: List<String>,
         val key: String,
+        val enrollmentId: String = "",
     )
 
     companion object {
@@ -153,6 +163,10 @@ internal class RepositoryTrustStore(private val directory: File) {
         private const val MAX_REPOSITORIES = 32
         private val processLock = Any()
         private val json = Json { ignoreUnknownKeys = false }
+
+        fun isEnrollmentId(value: String): Boolean = value.matches(
+            Regex("[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"),
+        )
 
         fun fingerprint(key: PublicKey): String = MessageDigest.getInstance("SHA-256")
             .digest(key.encoded)

@@ -33,7 +33,10 @@ class RepositoryTrustStoreTest {
         assertThrows(IllegalStateException::class.java) { store.enroll(repository, fingerprint) }
         val reopened = RepositoryTrustStore(directory.toFile())
         reopened.ids() shouldBe listOf(repository.id)
+        var enrollmentId = ""
         reopened.withTrusted(repository.id) { stored ->
+            enrollmentId = stored.enrollmentId
+            RepositoryTrustStore.isEnrollmentId(enrollmentId) shouldBe true
             stored.id shouldBe repository.id
             stored.indexUrl shouldBe repository.indexUrl
             stored.signatureUrl shouldBe repository.signatureUrl
@@ -43,6 +46,8 @@ class RepositoryTrustStoreTest {
         reopened.revoke(repository.id) shouldBe true
         reopened.revoke(repository.id) shouldBe false
         assertThrows(IllegalStateException::class.java) { reopened.withTrusted(repository.id) { } }
+        reopened.enroll(repository, fingerprint)
+        reopened.withTrusted(repository.id) { stored -> (stored.enrollmentId != enrollmentId) shouldBe true }
     }
 
     @Test
