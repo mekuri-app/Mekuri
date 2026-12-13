@@ -10,6 +10,7 @@ import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.security.MessageDigest
 import java.security.Signature
+import java.util.Base64
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -362,6 +363,36 @@ class SignedExtensionPackageTest {
         registry.revoke(id) shouldBe true
         registry.install(reapproved, setOf("reader.example")).version shouldBe 2
         registry.withInstalled(id) { _, hosts -> hosts shouldBe setOf("reader.example") }
+    }
+
+    @Test
+    fun `older grants without enrollment identity remain visible but cannot execute or update`() {
+        val packages = PrivatePackageStore(temporary.resolve("private").toFile())
+        packages.install(archive(manifest(version = 1)), id, key.public)
+        val trustDirectory = temporary.resolve("trust").toFile().apply { mkdirs() }
+        val grantsDirectory = temporary.resolve("grants").toFile().apply { mkdirs() }
+        val repositoryId = "example.repository"
+        val encodedKey = Base64.getEncoder().encodeToString(key.public.encoded)
+        trustDirectory.resolve("$repositoryId.repo").writeText(
+            """{"format":1,"id":"$repositoryId","indexUrl":"https://example.com/index","signatureUrl":"https://example.com/signature","allowedHosts":["example.com"],"key":"$encodedKey"}""",
+        )
+        grantsDirectory.resolve("$id.grant").writeText(
+            """{"format":1,"id":"$id","repositoryId":"$repositoryId","hosts":["reader.example"],"active":true}""",
+        )
+        val trust = RepositoryTrustStore(trustDirectory)
+        var networkCalls = 0
+        val repositories = TrustedSandboxRepositories(trust, temporary.resolve("states").toFile(), packages) {
+            networkCalls++
+            throw IllegalStateException("Unexpected network call")
+        }
+        val registry = SandboxInstallationRegistry(grantsDirectory, trust, packages, repositories)
+        trust.withTrusted(repositoryId) { it.enrollmentId shouldBe "" }
+        registry.grants() shouldBe listOf(SandboxInstallationRegistry.Grant(id, repositoryId, setOf("reader.example"), active = true))
+        assertThrows(IllegalStateException::class.java) { registry.withInstalled(id) { _, _ -> } }
+        registry.updateAll().updated shouldBe emptyMap()
+        networkCalls shouldBe 0
+        registry.revoke(id) shouldBe true
+        trust.revoke(repositoryId) shouldBe true
     }
 
     @Test
