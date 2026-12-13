@@ -35,7 +35,13 @@ fingerprint confirmation and serializes revocation with install/update operation
 An experimental installation registry records the owning repository and explicit
 per-package host grants, blocks execution while installation is pending, recovers
 only exact signed-index bytes, and restricts updates to the owning repository.
-The registry is not yet wired into a user interface.
+The registry is not yet wired into a user interface. Its catalog preview verifies
+repository signatures and rollback state without downloading packages. Installation
+requires the exact reviewed repository identity (including key fingerprint, URLs
+and repository hosts) and signed package entry; it rechecks both immediately
+before download, and refuses changed entries or re-enrolled trust until reviewed
+again. The future UI must display that identity, package version and hash, and
+ask separately for explicit exact-host grants; this API alone is not consent.
 An experimental periodic WorkManager worker can update all trusted repositories,
 but scheduling currently only occurs after an internal installation; there is no
 user-facing installer or trust UI yet. Interactive key enrollment/revocation, migration and production

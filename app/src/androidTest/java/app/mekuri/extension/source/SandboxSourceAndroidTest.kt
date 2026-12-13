@@ -88,7 +88,7 @@ class SandboxSourceAndroidTest {
             }
             val registry = SandboxInstallationRegistry(root.resolve("installations"), trust, packages, repositories)
             installations = registry
-            registry.install(repositoryId, packageId, setOf("example.com"))
+            registry.install(repositories.catalog(repositoryId).select(packageId), setOf("example.com"))
             SandboxEnvironment.changed()
             val source = withTimeout(45_000) {
                 manager.sources.first { list -> list.any { it.id == sourceId } }.single { it.id == sourceId }
@@ -156,7 +156,7 @@ class SandboxSourceAndroidTest {
                 }
             }
             val installations = SandboxInstallationRegistry(directory.resolve("installations"), trust, packages, manager)
-            installations.install(repositoryId, packageId, setOf("example.com"))
+            installations.install(manager.catalog(repositoryId).select(packageId), setOf("example.com"))
             val supervisor = ExtensionProcessSupervisor(context, packages)
             val runtime = SandboxRuntime(installations, supervisor, SandboxSourceBindings(directory.resolve("bindings")))
             val sourceId = SandboxSourceIdentity.id(packageId, 1)

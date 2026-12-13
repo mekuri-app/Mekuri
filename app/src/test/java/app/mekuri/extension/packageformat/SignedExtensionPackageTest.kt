@@ -299,12 +299,13 @@ class SignedExtensionPackageTest {
             content.getValue(url)
         }
         val registry = SandboxInstallationRegistry(temporary.resolve("grants").toFile(), trust, packages, repositories)
-        assertThrows(IllegalArgumentException::class.java) { registry.install(first.id, id, setOf("reader.example")) }
+        val selectedV1 = repositories.catalog(first.id).select(id)
+        assertThrows(IllegalArgumentException::class.java) { registry.install(selectedV1, setOf("reader.example")) }
         registry.installedIds() shouldBe emptyList()
         assertThrows(IllegalStateException::class.java) { registry.withInstalled(id) { _, _ -> } }
-        assertThrows(IllegalStateException::class.java) { registry.install(first.id, id, setOf("other.example")) }
+        assertThrows(IllegalStateException::class.java) { registry.install(selectedV1, setOf("other.example")) }
         content["https://example.com/package"] = version1
-        registry.install(first.id, id, setOf("reader.example")).version shouldBe 1
+        registry.install(selectedV1, setOf("reader.example")).version shouldBe 1
         registry.installedIds() shouldBe listOf(id)
         registry.withInstalled(id) { repo, hosts ->
             repo.id shouldBe first.id
@@ -321,7 +322,8 @@ class SignedExtensionPackageTest {
         registry.revoke(id) shouldBe true
         assertThrows(IllegalStateException::class.java) { registry.withInstalled(id) { _, _ -> } }
         fetched.clear()
-        registry.install(first.id, id, setOf("reader.example")).version shouldBe 2
+        val selectedV2 = repositories.catalog(first.id).select(id)
+        registry.install(selectedV2, setOf("reader.example")).version shouldBe 2
         ("https://example.com/package" in fetched) shouldBe false
         val started = CountDownLatch(1)
         val finish = CountDownLatch(1)
@@ -344,9 +346,65 @@ class SignedExtensionPackageTest {
             finish.countDown()
             executor.shutdownNow()
         }
-        registry.install(first.id, id, setOf("reader.example")).version shouldBe 2
+        registry.install(selectedV2, setOf("reader.example")).version shouldBe 2
         trust.revoke(first.id)
         assertThrows(IllegalStateException::class.java) { registry.withInstalled(id) { _, _ -> } }
+    }
+
+    @Test
+    fun `catalog consent rejects changed package and changed repository trust`() {
+        val packages = PrivatePackageStore(temporary.resolve("private").toFile())
+        val trust = RepositoryTrustStore(temporary.resolve("trust").toFile())
+        val repo = RepositoryTrustStore.Repository(
+            "example.repository",
+            "https://example.com/index",
+            "https://example.com/signature",
+            setOf("example.com"),
+            key.public,
+        )
+        val fingerprint = RepositoryTrustStore.fingerprint(key.public)
+        trust.enroll(repo, fingerprint)
+        val version1 = archive(manifest(version = 1)).readBytes()
+        val version2 = archive(manifest(version = 2)).readBytes()
+        val content = mutableMapOf<String, ByteArray>()
+        var downloads = 0
+        fun publish(sequence: Long, version: Long, bytes: ByteArray) {
+            val digest = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+            val index = """{"format":1,"id":"${repo.id}","sequence":$sequence,"packages":[{"id":"$id","version":$version,"sha256":"$digest","url":"https://example.com/package"}]}""".toByteArray()
+            content[repo.indexUrl] = index
+            content[repo.signatureUrl] = Signature.getInstance("SHA256withRSA").run {
+                initSign(key.private)
+                update(index)
+                sign()
+            }
+            content["https://example.com/package"] = bytes
+        }
+        val repositories = TrustedSandboxRepositories(trust, temporary.resolve("states").toFile(), packages) { url ->
+            if (url == "https://example.com/package") downloads++
+            content.getValue(url)
+        }
+        val registry = SandboxInstallationRegistry(temporary.resolve("grants").toFile(), trust, packages, repositories)
+        publish(1, 1, version1)
+        val catalog = repositories.catalog(repo.id)
+        catalog.repository.fingerprint shouldBe fingerprint
+        catalog.index.sequence shouldBe 1
+        val selectedV1 = catalog.select(id)
+        assertThrows(IllegalArgumentException::class.java) { catalog.select("example.missing") }
+        downloads shouldBe 0
+        publish(2, 2, version2)
+        assertThrows(IllegalArgumentException::class.java) { registry.install(selectedV1, setOf("reader.example")) }
+        downloads shouldBe 0
+        registry.installedIds() shouldBe emptyList()
+        packages.load(id, key.public) shouldBe null
+        val selectedV2 = repositories.catalog(repo.id).select(id)
+        trust.revoke(repo.id) shouldBe true
+        trust.enroll(repo.copy(allowedHosts = setOf("example.com", "extra.example")), fingerprint)
+        assertThrows(IllegalArgumentException::class.java) { registry.install(selectedV2, setOf("reader.example")) }
+        downloads shouldBe 0
+        val reviewed = repositories.catalog(repo.id).select(id)
+        registry.install(reviewed, setOf("reader.example")).version shouldBe 2
+        downloads shouldBe 1
+        registry.withInstalled(id) { _, hosts -> hosts shouldBe setOf("reader.example") }
     }
 
     @Test

@@ -30,6 +30,10 @@ internal class SandboxRepositoryUpdater(
         require(directory.isDirectory || directory.mkdirs()) { "Cannot create repository state directory" }
     }
 
+    /** Fetches and verifies a catalog without downloading or installing any package. */
+    fun catalog(indexUrl: String, signatureUrl: String, repositoryId: String, trustedKey: PublicKey): SignedRepositoryIndex.Index =
+        withVerifiedIndex(indexUrl, signatureUrl, repositoryId, trustedKey) { it }
+
     fun update(
         indexUrl: String,
         signatureUrl: String,
@@ -57,38 +61,28 @@ internal class SandboxRepositoryUpdater(
             Result(updated, failed)
         }
 
-    /** First installation requires an explicit ID from a verified index; it never installs a whole repository. */
-    fun install(
-        indexUrl: String,
-        signatureUrl: String,
-        repositoryId: String,
-        trustedKey: PublicKey,
-        packageId: String,
-    ): SignedExtensionPackage.Manifest = installSelected(indexUrl, signatureUrl, repositoryId, trustedKey, packageId, false)
-
     /** Recover only if the already-installed bytes exactly match this verified index entry. */
     fun installOrRecover(
         indexUrl: String,
         signatureUrl: String,
         repositoryId: String,
         trustedKey: PublicKey,
-        packageId: String,
-    ): SignedExtensionPackage.Manifest = installSelected(indexUrl, signatureUrl, repositoryId, trustedKey, packageId, true)
+        expected: SignedRepositoryIndex.Package,
+    ): SignedExtensionPackage.Manifest = installSelected(indexUrl, signatureUrl, repositoryId, trustedKey, expected)
 
     private fun installSelected(
         indexUrl: String,
         signatureUrl: String,
         repositoryId: String,
         trustedKey: PublicKey,
-        packageId: String,
-        recover: Boolean,
+        expected: SignedRepositoryIndex.Package,
     ): SignedExtensionPackage.Manifest = withVerifiedIndex(indexUrl, signatureUrl, repositoryId, trustedKey) { index ->
-        require(SignedExtensionPackage.isValidId(packageId)) { "Invalid package ID" }
-        val entry = requireNotNull(index.packages.singleOrNull { it.id == packageId }) { "Package is not in the signed index" }
-        val existing = packages.load(packageId, trustedKey)
+        require(SignedExtensionPackage.isValidId(expected.id)) { "Invalid package ID" }
+        val entry = requireNotNull(index.packages.singleOrNull { it.id == expected.id }) { "Package is not in the signed index" }
+        require(expected == entry) { "Package changed since confirmation; review it again" }
+        val existing = packages.load(expected.id, trustedKey)
         if (existing != null) {
-            check(recover) { "Package already installed" }
-            checkNotNull(packages.matchingArchive(packageId, trustedKey, entry.version, entry.sha256)) {
+            checkNotNull(packages.matchingArchive(expected.id, trustedKey, entry.version, entry.sha256)) {
                 "Installed package does not match the signed index"
             }
         } else {

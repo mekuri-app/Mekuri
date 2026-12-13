@@ -28,7 +28,9 @@ internal class SandboxInstallationRegistry(
     }
 
     /** A pending grant cannot execute. Retrying it requires the same repository and approved hosts. */
-    fun install(repositoryId: String, packageId: String, approvedHosts: Set<String>): SignedExtensionPackage.Manifest {
+    fun install(selection: TrustedSandboxRepositories.Selection, approvedHosts: Set<String>): SignedExtensionPackage.Manifest {
+        val repositoryId = selection.repository.id
+        val packageId = selection.packageEntry.id
         require(SignedExtensionPackage.isValidId(repositoryId) && SignedExtensionPackage.isValidId(packageId))
         val hosts = approvedHosts.toSet()
         ExtensionNetworkPolicy(hosts)
@@ -40,7 +42,7 @@ internal class SandboxInstallationRegistry(
             }
             val pending = Record(1, packageId, repositoryId, hosts.sorted(), active = false)
             write(pending)
-            val installed = repositories.installOrRecover(repositoryId, packageId)
+            val installed = repositories.installOrRecover(selection)
             write(pending.copy(active = true))
             installed
         }

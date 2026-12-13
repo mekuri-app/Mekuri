@@ -14,28 +14,53 @@ internal class TrustedSandboxRepositories(
     private val packages: PrivatePackageStore,
     private val fetchOverride: ((String) -> ByteArray)? = null,
 ) {
-    fun install(repositoryId: String, packageId: String): SignedExtensionPackage.Manifest =
-        trust.withTrusted(repositoryId) { repository ->
-            updater(repository).install(
-                repository.indexUrl,
-                repository.signatureUrl,
-                repository.id,
-                repository.key,
-                packageId,
-            )
-        }
+    /** Snapshot to display before asking the user to approve a specific package. */
+    fun catalog(repositoryId: String): Catalog = trust.withTrusted(repositoryId) { repository ->
+        val index = updater(repository).catalog(repository.indexUrl, repository.signatureUrl, repository.id, repository.key)
+        Catalog(RepositoryIdentity.from(repository), index)
+    }
 
-    /** For a previously confirmed installation interrupted before its grant was recorded. */
-    fun installOrRecover(repositoryId: String, packageId: String): SignedExtensionPackage.Manifest =
-        trust.withTrusted(repositoryId) { repository ->
+    /** Rechecks the entire approved repository identity and selected signed entry at installation time. */
+    fun installOrRecover(selection: Selection): SignedExtensionPackage.Manifest =
+        trust.withTrusted(selection.repository.id) { repository ->
+            require(RepositoryIdentity.from(repository) == selection.repository) {
+                "Repository trust changed since confirmation; review it again"
+            }
             updater(repository).installOrRecover(
                 repository.indexUrl,
                 repository.signatureUrl,
                 repository.id,
                 repository.key,
-                packageId,
+                selection.packageEntry,
             )
         }
+
+    data class RepositoryIdentity(
+        val id: String,
+        val indexUrl: String,
+        val signatureUrl: String,
+        val allowedHosts: Set<String>,
+        val fingerprint: String,
+    ) {
+        companion object {
+            fun from(repository: RepositoryTrustStore.Repository) = RepositoryIdentity(
+                repository.id,
+                repository.indexUrl,
+                repository.signatureUrl,
+                repository.allowedHosts.toSet(),
+                RepositoryTrustStore.fingerprint(repository.key),
+            )
+        }
+    }
+
+    data class Catalog(val repository: RepositoryIdentity, val index: SignedRepositoryIndex.Index) {
+        fun select(packageId: String): Selection = Selection(
+            repository,
+            requireNotNull(index.packages.singleOrNull { it.id == packageId }) { "Package is not in the signed index" },
+        )
+    }
+
+    data class Selection(val repository: RepositoryIdentity, val packageEntry: SignedRepositoryIndex.Package)
 
     fun update(repositoryId: String, allowedPackages: Set<String>? = null): SandboxRepositoryUpdater.Result =
         trust.withTrusted(repositoryId) { repository ->

@@ -32,9 +32,12 @@ internal class SandboxEnvironment(context: Context) {
         changed()
     }
 
-    /** The caller must explicitly obtain consent for the package and all exact hosts. */
-    fun install(repositoryId: String, packageId: String, approvedHosts: Set<String>) {
-        installations.install(repositoryId, packageId, approvedHosts)
+    /** Fetch a signed catalog after repository trust has been explicitly enrolled. */
+    fun catalog(repositoryId: String) = repositories.catalog(repositoryId)
+
+    /** The caller must show this selection and explicitly obtain consent for all exact hosts. */
+    fun install(selection: TrustedSandboxRepositories.Selection, approvedHosts: Set<String>) {
+        installations.install(selection, approvedHosts)
         changed()
         SandboxUpdateWorker.schedule(context)
     }

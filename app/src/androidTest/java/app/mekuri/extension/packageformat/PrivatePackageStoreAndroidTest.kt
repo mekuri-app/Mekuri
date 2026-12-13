@@ -45,7 +45,7 @@ class PrivatePackageStoreAndroidTest {
                     else -> download
                 }
             }
-            assertThrows(IllegalStateException::class.java) { manager.install(repositoryId, id) }
+            assertThrows(IllegalStateException::class.java) { manager.catalog(repositoryId) }
             val repo = RepositoryTrustStore.Repository(
                 repositoryId,
                 "https://example.com/index",
@@ -54,13 +54,16 @@ class PrivatePackageStoreAndroidTest {
                 keys.public,
             )
             trust.enroll(repo, RepositoryTrustStore.fingerprint(keys.public))
-            assertThrows(IllegalArgumentException::class.java) { manager.install(repositoryId, id) }
+            val catalog = manager.catalog(repositoryId)
+            val selection = catalog.select(id)
+            val registry = SandboxInstallationRegistry(directory.resolve("grants"), trust, packages, manager)
+            assertThrows(IllegalArgumentException::class.java) { registry.install(selection, setOf("example.com")) }
             assertEquals(null, packages.load(id, keys.public))
             download = archive
-            assertThrows(IllegalArgumentException::class.java) { manager.install(repositoryId, "test.example.notlisted") }
-            assertEquals(1L, manager.install(repositoryId, id).version)
+            assertThrows(IllegalArgumentException::class.java) { catalog.select("test.example.notlisted") }
+            assertEquals(1L, registry.install(selection, setOf("example.com")).version)
             assertArrayEquals("payload".toByteArray(), packages.load(id, keys.public)!!.payload)
-            assertThrows(IllegalStateException::class.java) { manager.install(repositoryId, id) }
+            assertThrows(IllegalStateException::class.java) { registry.install(selection, setOf("example.com")) }
             assertEquals(emptySet<String>(), manager.updateAll().failed)
             assertEquals(true, trust.revoke(repositoryId))
             assertThrows(IllegalStateException::class.java) { manager.update(repositoryId) }
