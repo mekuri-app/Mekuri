@@ -12,6 +12,7 @@ import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
+import java.io.File
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import java.security.MessageDigest
@@ -26,6 +27,7 @@ import java.util.Base64
 internal class SandboxSource(
     packageId: String,
     private val source: SandboxResponse.Source,
+    private val media: ((SandboxRequest.Media) -> File)? = null,
     private val invoke: (SandboxRequest.Request) -> SandboxResponse.Result,
 ) : CatalogueSource {
     override val id: Long = SandboxSourceIdentity.id(packageId, source.id)
@@ -93,6 +95,20 @@ internal class SandboxSource(
         val ref = SandboxSourceIdentity.decodeReference(id, chapter.url)
         val result = call(SandboxRequest.Pages(source.id, ref)) as SandboxResponse.Pages
         return result.pages.mapIndexed { index, page -> Page(index, SandboxSourceIdentity.encodeReference(id, page)) }
+    }
+
+    /** Consume a host-private temporary media file and always remove it, including on cancellation. */
+    suspend fun <T> useMedia(reference: String, action: (File) -> T): T {
+        val ref = SandboxSourceIdentity.decodeReference(id, reference)
+        val fetch = checkNotNull(media) { "Sandbox media is not available" }
+        return runInterruptible(Dispatchers.IO) {
+            val file = fetch(SandboxRequest.Media(source.id, ref))
+            try {
+                action(file)
+            } finally {
+                file.delete()
+            }
+        }
     }
 
     private suspend fun call(request: SandboxRequest.Request): SandboxResponse.Result =

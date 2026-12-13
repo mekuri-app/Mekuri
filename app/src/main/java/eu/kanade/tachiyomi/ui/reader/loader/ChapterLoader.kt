@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.reader.loader
 
 import android.content.Context
+import app.mekuri.extension.source.SandboxSource
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.download.DownloadProvider
 import eu.kanade.tachiyomi.source.Source
@@ -128,6 +129,7 @@ class ChapterLoader(
                         downloadProvider = downloadProvider,
                     )
                     source is HttpSource -> HttpPageLoader(chapter, source)
+                    source is SandboxSource -> SandboxPageLoader(chapter, source)
                     source is LocalSource -> source.getFormat(chapter.chapter).let { format ->
                         when (format) {
                             is Format.Directory -> DirectoryPageLoader(format.file)
@@ -154,6 +156,7 @@ class ChapterLoader(
                 }
             }
             source is HttpSource -> HttpPageLoader(chapter, source)
+            source is SandboxSource -> SandboxPageLoader(chapter, source)
             source is StubSource -> error(context.stringResource(MR.strings.source_not_installed, source.toString()))
             else -> error(context.stringResource(MR.strings.loader_not_implemented_error))
         }

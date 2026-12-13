@@ -49,8 +49,9 @@ and cancels calls; a debug-only IPC test exercises it. An experimental bounded
 streaming helper and experimental UID-checked callback use bounded workers and
 reliable pipes to report partial failures, but are not connected to image requests
 or the reader. A one-shot media path writes to a bounded host-private cache file,
-discarding partial output; it is experimental and not integrated with the
-reader or downloads. Pipe lifecycle, cancellation and large media need further
+discarding partial output. An experimental reader loader transfers that file
+to the existing size-limited chapter cache, but sources are not registered and
+downloads and cover images are not integrated. Pipe lifecycle, cancellation and large media need further
 adversarial and device testing. This is not a complete broker: production session lifecycle, persistent
 grants, time-based rate limits, DNS and platform adversarial testing, media, and
 authentication remain unfinished.
@@ -82,8 +83,8 @@ details, chapter and page requests, and the decoder validates their response
 types, with message, list and text limits. An experimental catalogue adapter
 maps these responses into source/search/detail/chapter objects using namespaced
 opaque references. It is not registered with the app: references must never be
-fetched directly as URLs, and source ID collision checks, filters, cover/page
-media, downloads and installation ownership are not yet implemented. The
+fetched directly as URLs, and source ID collision checks, filters, cover images,
+downloads and installation ownership are not yet implemented. The
 emulator fixture exercises the signed package, SDK, callback and adapter; it is
 not a repository ecosystem, production runtime or compatibility layer.
 

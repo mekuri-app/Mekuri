@@ -22,6 +22,7 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 
 /**
  * Class used to create chapter cache
@@ -191,6 +192,22 @@ class ChapterCache(
             editor?.abortUnlessCommitted()
         }
     }
+
+    // KMK -->
+    /** Add an already-bounded sandbox media stream to the same size-limited chapter cache. */
+    @Throws(IOException::class)
+    fun putSandboxImageToCache(key: String, input: InputStream) {
+        var editor: DiskLruCache.Editor? = null
+        try {
+            editor = diskCache.edit(DiskUtil.hashKeyForDisk(key)) ?: return
+            editor.newOutputStream(0).use { output -> input.copyTo(output) }
+            diskCache.flush()
+            editor.commit()
+        } finally {
+            editor?.abortUnlessCommitted()
+        }
+    }
+    // KMK <--
 
     fun clear(): Int {
         var deletedFiles = 0

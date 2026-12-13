@@ -11,7 +11,12 @@ import app.mekuri.extension.packageformat.TrustedSandboxRepositories
 import app.mekuri.extension.protocol.SandboxRequest
 import app.mekuri.extension.protocol.SandboxResponse
 import app.mekuri.sandbox.ExtensionProcessSupervisor
+import eu.kanade.tachiyomi.data.database.models.ChapterImpl
 import eu.kanade.tachiyomi.source.model.FilterList
+import eu.kanade.tachiyomi.source.model.Page
+import eu.kanade.tachiyomi.ui.reader.loader.SandboxPageCache
+import eu.kanade.tachiyomi.ui.reader.loader.SandboxPageLoader
+import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -19,6 +24,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 import java.security.KeyPairGenerator
 import java.security.MessageDigest
 import java.security.Signature
@@ -69,7 +75,15 @@ class SandboxSourceAndroidTest {
             }
             manager.install(repositoryId, packageId)
             val supervisor = ExtensionProcessSupervisor(context, packages)
-            val source = SandboxSource(packageId, SandboxResponse.Source(1, "Fixture", "en", false)) { request ->
+            val source = SandboxSource(
+                packageId,
+                SandboxResponse.Source(1, "Fixture", "en", false),
+                media = { request ->
+                    trust.withTrusted(repositoryId) { trusted ->
+                        supervisor.fetchMedia(packageId, trusted.key, request, setOf("example.com"))
+                    }
+                },
+            ) { request ->
                 trust.withTrusted(repositoryId) { trusted ->
                     supervisor.invoke(packageId, trusted.key, request, setOf("example.com"))
                 }
@@ -83,6 +97,27 @@ class SandboxSourceAndroidTest {
             val pages = source.getPageList(result.chapters.single())
             assertTrue(pages.single().url.startsWith("mekuri-sandbox-ref:"))
             assertNull(pages.single().imageUrl)
+            val chapter = ReaderChapter(ChapterImpl().apply {
+                url = result.chapters.single().url
+                name = result.chapters.single().name
+            })
+            val cached = directory.resolve("image.cache")
+            val cache = object : SandboxPageCache {
+                override fun contains(key: String) = cached.exists()
+                override fun put(key: String, file: File) {
+                    file.copyTo(cached, overwrite = true)
+                }
+                override fun file(key: String) = cached
+            }
+            val loader = SandboxPageLoader(chapter, source, cache)
+            try {
+                val page = loader.getPages().single()
+                loader.loadPage(page)
+                assertEquals(Page.State.Ready, page.status)
+                assertEquals(600L * 1024, page.stream!!.invoke().use { it.readBytes().size.toLong() })
+            } finally {
+                loader.recycle()
+            }
             assertTrue(trust.revoke(repositoryId))
             assertThrows(IllegalStateException::class.java) {
                 trust.withTrusted(repositoryId) { trusted ->
