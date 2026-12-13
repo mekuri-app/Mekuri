@@ -41,10 +41,12 @@ class SandboxPageLoaderTest {
             request shouldBe SandboxRequest.Pages(5, "chapter")
             SandboxResponse.decode("""{"type":"pages","version":1,"pages":["page"]}""", SandboxResponse.Kind.PAGES)
         }
-        val chapter = ReaderChapter(ChapterImpl().apply {
-            url = SandboxSourceIdentity.encodeReference(source.id, "chapter")
-            name = "Chapter"
-        })
+        val chapter = ReaderChapter(
+            ChapterImpl().apply {
+                url = SandboxSourceIdentity.encodeReference(source.id, "chapter")
+                name = "Chapter"
+            },
+        )
         val cache = FakeCache(directory.toFile())
         val loader = SandboxPageLoader(chapter, source, cache)
         try {
@@ -75,10 +77,12 @@ class SandboxPageLoaderTest {
         ) {
             SandboxResponse.decode("""{"type":"pages","version":1,"pages":["page"]}""", SandboxResponse.Kind.PAGES)
         }
-        val chapter = ReaderChapter(ChapterImpl().apply {
-            url = SandboxSourceIdentity.encodeReference(source.id, "chapter")
-            name = "Chapter"
-        })
+        val chapter = ReaderChapter(
+            ChapterImpl().apply {
+                url = SandboxSourceIdentity.encodeReference(source.id, "chapter")
+                name = "Chapter"
+            },
+        )
         val cache = object : SandboxPageCache {
             override fun contains(key: String) = false
             override fun put(key: String, file: File): Unit = throw IOException("cache failed")

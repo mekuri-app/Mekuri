@@ -97,10 +97,12 @@ class SandboxSourceAndroidTest {
             val pages = source.getPageList(result.chapters.single())
             assertTrue(pages.single().url.startsWith("mekuri-sandbox-ref:"))
             assertNull(pages.single().imageUrl)
-            val chapter = ReaderChapter(ChapterImpl().apply {
-                url = result.chapters.single().url
-                name = result.chapters.single().name
-            })
+            val chapter = ReaderChapter(
+                ChapterImpl().apply {
+                    url = result.chapters.single().url
+                    name = result.chapters.single().name
+                },
+            )
             val cached = directory.resolve("image.cache")
             val cache = object : SandboxPageCache {
                 override fun contains(key: String) = cached.exists()
