@@ -45,9 +45,12 @@ prototype, so common redirecting hosting arrangements need additional work.
 IPC. It permits only explicitly authorized HTTPS hosts, rejects non-public DNS
 answers and redirects, uses no shared cookies or credentials, and bounds responses
 and concurrency. A scoped guard checks the caller UID, caps requests, and revokes
-and cancels calls; a debug-only IPC test exercises it. This is not a complete
-broker: production session lifecycle, persistent grants, time-based rate limits,
-DNS and platform adversarial testing, media, and authentication remain unfinished.
+and cancels calls; a debug-only IPC test exercises it. An experimental bounded
+streaming helper avoids buffering full responses, but is not connected to IPC or
+the reader and does not by itself handle pipe lifecycle, cancellation or partial
+output. This is not a complete broker: production session lifecycle, persistent
+grants, time-based rate limits, DNS and platform adversarial testing, media, and
+authentication remain unfinished.
 
 These checks do not provide a hardware-backed rollback counter or protection
 against code already running under the host UID. Existing legacy extensions can

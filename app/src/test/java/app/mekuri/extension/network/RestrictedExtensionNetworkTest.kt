@@ -5,6 +5,7 @@ import okhttp3.Dns
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.InetAddress
 import java.net.UnknownHostException
@@ -107,6 +108,26 @@ class RestrictedExtensionNetworkTest {
         assertThrows(IOException::class.java) {
             RestrictedExtensionNetwork.readBoundedResponse(ByteArrayInputStream(maximum + byteArrayOf(1)))
         }
+    }
+
+    @Test
+    fun `streaming enforces decompressed byte limits and never writes excess bytes`() {
+        val contents = ByteArray(1024 * 1024) { 42 }
+        val sink = ByteArrayOutputStream()
+        RestrictedExtensionNetwork.copyBoundedResponse(ByteArrayInputStream(contents), sink, contents.size) shouldBe contents.size.toLong()
+        sink.size() shouldBe contents.size
+        val limited = ByteArrayOutputStream()
+        assertThrows(IOException::class.java) {
+            RestrictedExtensionNetwork.copyBoundedResponse(ByteArrayInputStream(contents), limited, 10000)
+        }
+        (limited.size() <= 10000) shouldBe true
+        assertThrows(IllegalArgumentException::class.java) {
+            RestrictedExtensionNetwork.copyBoundedResponse(ByteArrayInputStream(contents), limited, 20 * 1024 * 1024 + 1)
+        }
+        val network = RestrictedExtensionNetwork(setOf("example.com"), Dns { listOf(InetAddress.getByName("127.0.0.1")) })
+        assertThrows(IllegalArgumentException::class.java) { network.transfer("https://other.example/", limited) }
+        assertThrows(UnknownHostException::class.java) { network.transfer("https://example.com/", limited) }
+        network.close()
     }
 
     @Test

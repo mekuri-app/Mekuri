@@ -9,6 +9,7 @@ import okhttp3.Request
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
@@ -29,7 +30,7 @@ internal class RestrictedExtensionNetwork(
     private val maxResponseBytes: Int = DEFAULT_MAX_RESPONSE_BYTES,
 ) {
     init {
-        require(maxResponseBytes in 1..MAX_PACKAGE_RESPONSE_BYTES)
+        require(maxResponseBytes in 1..MAX_MEDIA_RESPONSE_BYTES)
     }
     private val policy = ExtensionNetworkPolicy(allowedHosts)
     private val concurrentCalls = Semaphore(4)
@@ -47,7 +48,16 @@ internal class RestrictedExtensionNetwork(
         .build()
 
     /** Only GET is supported. Non-success responses are rejected and bodies are bounded after decompression. */
-    fun get(url: String): ByteArray {
+    fun get(url: String): ByteArray = ByteArrayOutputStream().use { output ->
+        transfer(url, output)
+        output.toByteArray()
+    }
+
+    /**
+     * Streams a bounded response without buffering it all in memory. The caller owns [output]
+     * and must discard partial data on failure. This is not yet connected to sandbox media IPC.
+     */
+    fun transfer(url: String, output: OutputStream): Long {
         val parsed = policy.checkUrl(url)
         if (!concurrentCalls.tryAcquire()) throw IOException("Extension network request limit reached")
         var call: Call? = null
@@ -62,7 +72,7 @@ internal class RestrictedExtensionNetwork(
                 if (!response.isSuccessful) throw IOException("Extension network request failed: ${response.code}")
                 val body = response.body
                 if (body.contentLength() > maxResponseBytes) throw IOException("Extension response too large")
-                body.byteStream().use { input -> readBoundedResponse(input, maxResponseBytes) }
+                body.byteStream().use { input -> copyBoundedResponse(input, output, maxResponseBytes) }
             }
         } finally {
             synchronized(callLock) { call?.let { activeCalls.remove(it) } }
@@ -83,18 +93,28 @@ internal class RestrictedExtensionNetwork(
         private const val DEFAULT_MAX_RESPONSE_BYTES = 1024 * 1024
         const val MAX_PACKAGE_RESPONSE_BYTES = 10 * 1024 * 1024
 
-        internal fun readBoundedResponse(input: InputStream, limit: Int = DEFAULT_MAX_RESPONSE_BYTES): ByteArray {
-            require(limit in 1..MAX_PACKAGE_RESPONSE_BYTES)
-            val result = ByteArrayOutputStream()
+        const val MAX_MEDIA_RESPONSE_BYTES = 20 * 1024 * 1024
+
+        internal fun readBoundedResponse(input: InputStream, limit: Int = DEFAULT_MAX_RESPONSE_BYTES): ByteArray =
+            ByteArrayOutputStream().use { output ->
+                copyBoundedResponse(input, output, limit)
+                output.toByteArray()
+            }
+
+        internal fun copyBoundedResponse(input: InputStream, output: OutputStream, limit: Int): Long {
+            require(limit in 1..MAX_MEDIA_RESPONSE_BYTES)
+            var total = 0L
             val buffer = ByteArray(8192)
             while (true) {
                 val count = input.read(buffer)
                 if (count < 0) break
-                if (result.size() + count > limit) throw IOException("Extension response too large")
-                result.write(buffer, 0, count)
+                if (total + count > limit) throw IOException("Extension response too large")
+                output.write(buffer, 0, count)
+                total += count
             }
-            return result.toByteArray()
+            return total
         }
+
     }
 }
 
