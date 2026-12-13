@@ -10,6 +10,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import app.mekuri.extension.packageformat.PrivatePackageStore
 import app.mekuri.extension.packageformat.RepositoryTrustStore
+import app.mekuri.extension.packageformat.SandboxInstallationRegistry
 import app.mekuri.extension.packageformat.TrustedSandboxRepositories
 import eu.kanade.tachiyomi.extension.util.ExtensionLoader
 import kotlinx.coroutines.Dispatchers
@@ -30,7 +31,8 @@ class SandboxUpdateWorker(context: Context, parameters: WorkerParameters) : Coro
                 val directory = File(applicationContext.noBackupFilesDir, "sandbox-extensions")
                 val trust = RepositoryTrustStore(File(directory, "trust"))
                 val packages = PrivatePackageStore(File(directory, "packages"))
-                TrustedSandboxRepositories(trust, File(directory, "repositories"), packages).updateAll()
+                val repositories = TrustedSandboxRepositories(trust, File(directory, "repositories"), packages)
+                SandboxInstallationRegistry(File(directory, "installations"), trust, packages, repositories).updateAll()
             }
             if (result.failed.isEmpty()) Result.success() else Result.retry()
         } catch (e: kotlinx.coroutines.CancellationException) {

@@ -258,6 +258,98 @@ class SignedExtensionPackageTest {
     }
 
     @Test
+    fun `installation grants bind hosts and restrict updates to the owning repository`() {
+        val packages = PrivatePackageStore(temporary.resolve("private").toFile())
+        val trust = RepositoryTrustStore(temporary.resolve("trust").toFile())
+        val first = RepositoryTrustStore.Repository(
+            "example.repository",
+            "https://example.com/index-a",
+            "https://example.com/signature-a",
+            setOf("example.com"),
+            key.public,
+        )
+        val second = first.copy(
+            id = "other.repository",
+            indexUrl = "https://example.com/index-b",
+            signatureUrl = "https://example.com/signature-b",
+        )
+        val fingerprint = RepositoryTrustStore.fingerprint(key.public)
+        trust.enroll(first, fingerprint)
+        trust.enroll(second, fingerprint)
+        val version1 = archive(manifest(version = 1)).readBytes()
+        val version2 = archive(manifest(version = 2)).readBytes()
+        val content = mutableMapOf<String, ByteArray>()
+        fun index(repository: RepositoryTrustStore.Repository, sequence: Long, version: Long, bytes: ByteArray) {
+            val digest = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+            val data = """{"format":1,"id":"${repository.id}","sequence":$sequence,"packages":[{"id":"$id","version":$version,"sha256":"$digest","url":"https://example.com/package"}]}""".toByteArray()
+            val signature = Signature.getInstance("SHA256withRSA").run {
+                initSign(key.private)
+                update(data)
+                sign()
+            }
+            content[repository.indexUrl] = data
+            content[repository.signatureUrl] = signature
+        }
+        index(first, 1, 1, version1)
+        index(second, 1, 2, version2)
+        content["https://example.com/package"] = "corrupt".toByteArray()
+        val fetched = mutableListOf<String>()
+        val repositories = TrustedSandboxRepositories(trust, temporary.resolve("states").toFile(), packages) { url ->
+            fetched += url
+            content.getValue(url)
+        }
+        val registry = SandboxInstallationRegistry(temporary.resolve("grants").toFile(), trust, packages, repositories)
+        assertThrows(IllegalArgumentException::class.java) { registry.install(first.id, id, setOf("reader.example")) }
+        registry.installedIds() shouldBe emptyList()
+        assertThrows(IllegalStateException::class.java) { registry.withInstalled(id) { _, _ -> } }
+        assertThrows(IllegalStateException::class.java) { registry.install(first.id, id, setOf("other.example")) }
+        content["https://example.com/package"] = version1
+        registry.install(first.id, id, setOf("reader.example")).version shouldBe 1
+        registry.installedIds() shouldBe listOf(id)
+        registry.withInstalled(id) { repo, hosts ->
+            repo.id shouldBe first.id
+            hosts shouldBe setOf("reader.example")
+        }
+        fetched.clear()
+        registry.updateAll().failed shouldBe emptySet()
+        (second.indexUrl in fetched) shouldBe false
+        packages.load(id, key.public)!!.manifest.version shouldBe 1
+        index(first, 2, 2, version2)
+        content["https://example.com/package"] = version2
+        registry.updateAll().updated shouldBe mapOf(first.id to listOf(id))
+        packages.load(id, key.public)!!.manifest.version shouldBe 2
+        registry.revoke(id) shouldBe true
+        assertThrows(IllegalStateException::class.java) { registry.withInstalled(id) { _, _ -> } }
+        fetched.clear()
+        registry.install(first.id, id, setOf("reader.example")).version shouldBe 2
+        ("https://example.com/package" in fetched) shouldBe false
+        val started = CountDownLatch(1)
+        val finish = CountDownLatch(1)
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            val operation = executor.submit {
+                registry.withInstalled(id) { _, _ ->
+                    started.countDown()
+                    check(finish.await(10, TimeUnit.SECONDS))
+                }
+            }
+            check(started.await(10, TimeUnit.SECONDS))
+            val revoke = executor.submit<Boolean> { registry.revoke(id) }
+            assertThrows(java.util.concurrent.TimeoutException::class.java) { revoke.get(200, TimeUnit.MILLISECONDS) }
+            finish.countDown()
+            operation.get(10, TimeUnit.SECONDS)
+            revoke.get(10, TimeUnit.SECONDS) shouldBe true
+            assertThrows(IllegalStateException::class.java) { registry.withInstalled(id) { _, _ -> } }
+        } finally {
+            finish.countDown()
+            executor.shutdownNow()
+        }
+        registry.install(first.id, id, setOf("reader.example")).version shouldBe 2
+        trust.revoke(first.id)
+        assertThrows(IllegalStateException::class.java) { registry.withInstalled(id) { _, _ -> } }
+    }
+
+    @Test
     fun `concurrent stores cannot replace a newer version with an older version`() {
         val directory = temporary.resolve("packages").toFile()
         val first = PrivatePackageStore(directory)

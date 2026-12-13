@@ -32,6 +32,10 @@ re-verifies on read. An experimental repository coordinator can explicitly insta
 or update already-installed packages after validating the signed index and
 pinning its signer and sequence. An experimental trust registry requires explicit
 fingerprint confirmation and serializes revocation with install/update operations.
+An experimental installation registry records the owning repository and explicit
+per-package host grants, blocks execution while installation is pending, recovers
+only exact signed-index bytes, and restricts updates to the owning repository.
+The registry is not yet wired into any user interface or source manager.
 An experimental periodic WorkManager worker can update all trusted repositories,
 but scheduling is intentionally not enabled until the installer and trust UI are
 integrated. Interactive key enrollment/revocation, migration and production
@@ -84,7 +88,7 @@ types, with message, list and text limits. An experimental catalogue adapter
 maps these responses into source/search/detail/chapter objects using namespaced
 opaque references. It is not registered with the app: references must never be
 fetched directly as URLs, and source ID collision checks, filters, cover images,
-downloads and installation ownership are not yet implemented. The
+downloads and production registration of installation ownership are not yet implemented. The
 emulator fixture exercises the signed package, SDK, callback and adapter; it is
 not a repository ecosystem, production runtime or compatibility layer.
 

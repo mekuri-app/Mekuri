@@ -4,6 +4,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
 import java.security.PublicKey
 
 // KMK -->
@@ -23,6 +24,19 @@ internal class PrivatePackageStore(private val directory: File) {
             null
         } else {
             SignedExtensionPackage.verify(packageFile, id, trustedKey)
+        }
+    }
+
+    /** Check recovery against the exact signed-index archive, not merely its version. */
+    fun matchingArchive(id: String, trustedKey: PublicKey, version: Long, expectedSha256: String): SignedExtensionPackage.Manifest? = locked(id) { packageFile ->
+        require(expectedSha256.matches(Regex("[0-9a-f]{64}"))) { "Invalid package digest" }
+        if (!packageFile.exists()) {
+            null
+        } else {
+            val archive = SignedExtensionPackage.readArchive(packageFile)
+            val verified = SignedExtensionPackage.verify(archive, id, trustedKey)
+            val digest = MessageDigest.getInstance("SHA-256").digest(archive).joinToString("") { "%02x".format(it) }
+            verified.manifest.takeIf { it.version == version && digest == expectedSha256 }
         }
     }
 

@@ -25,18 +25,30 @@ internal class TrustedSandboxRepositories(
             )
         }
 
-    fun update(repositoryId: String): SandboxRepositoryUpdater.Result =
+    /** For a previously confirmed installation interrupted before its grant was recorded. */
+    fun installOrRecover(repositoryId: String, packageId: String): SignedExtensionPackage.Manifest =
         trust.withTrusted(repositoryId) { repository ->
-            updater(repository).update(repository.indexUrl, repository.signatureUrl, repository.id, repository.key)
+            updater(repository).installOrRecover(
+                repository.indexUrl,
+                repository.signatureUrl,
+                repository.id,
+                repository.key,
+                packageId,
+            )
+        }
+
+    fun update(repositoryId: String, allowedPackages: Set<String>? = null): SandboxRepositoryUpdater.Result =
+        trust.withTrusted(repositoryId) { repository ->
+            updater(repository).update(repository.indexUrl, repository.signatureUrl, repository.id, repository.key, allowedPackages)
         }
 
     /** Refresh every enrolled repository, without installing new packages. */
-    fun updateAll(): BatchResult {
+    fun updateAll(allowedByRepository: Map<String, Set<String>>? = null): BatchResult {
         val failed = mutableSetOf<String>()
         val updated = mutableMapOf<String, List<String>>()
         checkInterrupted()
         val ids = try {
-            trust.ids()
+            allowedByRepository?.keys?.sorted() ?: trust.ids()
         } catch (e: java.nio.channels.FileLockInterruptionException) {
             Thread.currentThread().interrupt()
             throw InterruptedException("Repository updates cancelled").apply { initCause(e) }
@@ -44,7 +56,7 @@ internal class TrustedSandboxRepositories(
         ids.forEach { id ->
             checkInterrupted()
             try {
-                val result = update(id)
+                val result = update(id, allowedByRepository?.getValue(id))
                 if (result.failed.isNotEmpty()) failed += id
                 if (result.updated.isNotEmpty()) updated[id] = result.updated
             } catch (e: InterruptedException) {

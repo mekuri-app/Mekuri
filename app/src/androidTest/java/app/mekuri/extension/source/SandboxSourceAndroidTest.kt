@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.mekuri.extension.packageformat.PrivatePackageStore
 import app.mekuri.extension.packageformat.RepositoryTrustStore
+import app.mekuri.extension.packageformat.SandboxInstallationRegistry
 import app.mekuri.extension.packageformat.TestPackageFactory
 import app.mekuri.extension.packageformat.TrustedSandboxRepositories
 import app.mekuri.extension.protocol.SandboxRequest
@@ -73,19 +74,20 @@ class SandboxSourceAndroidTest {
                     else -> archive
                 }
             }
-            manager.install(repositoryId, packageId)
+            val installations = SandboxInstallationRegistry(directory.resolve("installations"), trust, packages, manager)
+            installations.install(repositoryId, packageId, setOf("example.com"))
             val supervisor = ExtensionProcessSupervisor(context, packages)
             val source = SandboxSource(
                 packageId,
                 SandboxResponse.Source(1, "Fixture", "en", false),
                 media = { request ->
-                    trust.withTrusted(repositoryId) { trusted ->
-                        supervisor.fetchMedia(packageId, trusted.key, request, setOf("example.com"))
+                    installations.withInstalled(packageId) { trusted, hosts ->
+                        supervisor.fetchMedia(packageId, trusted.key, request, hosts)
                     }
                 },
             ) { request ->
-                trust.withTrusted(repositoryId) { trusted ->
-                    supervisor.invoke(packageId, trusted.key, request, setOf("example.com"))
+                installations.withInstalled(packageId) { trusted, hosts ->
+                    supervisor.invoke(packageId, trusted.key, request, hosts)
                 }
             }
             val manga = source.getSearchManga(1, "fixture", FilterList()).mangas.single()
@@ -122,8 +124,8 @@ class SandboxSourceAndroidTest {
             }
             assertTrue(trust.revoke(repositoryId))
             assertThrows(IllegalStateException::class.java) {
-                trust.withTrusted(repositoryId) { trusted ->
-                    supervisor.invoke(packageId, trusted.key, SandboxRequest.Search(1, 1, "fixture"), setOf("example.com"))
+                installations.withInstalled(packageId) { trusted, hosts ->
+                    supervisor.invoke(packageId, trusted.key, SandboxRequest.Search(1, 1, "fixture"), hosts)
                 }
             }
             Unit

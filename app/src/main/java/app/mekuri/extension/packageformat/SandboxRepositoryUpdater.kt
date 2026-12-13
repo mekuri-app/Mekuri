@@ -30,12 +30,19 @@ internal class SandboxRepositoryUpdater(
         require(directory.isDirectory || directory.mkdirs()) { "Cannot create repository state directory" }
     }
 
-    fun update(indexUrl: String, signatureUrl: String, repositoryId: String, trustedKey: PublicKey): Result =
+    fun update(
+        indexUrl: String,
+        signatureUrl: String,
+        repositoryId: String,
+        trustedKey: PublicKey,
+        allowedPackages: Set<String>? = null,
+    ): Result =
         withVerifiedIndex(indexUrl, signatureUrl, repositoryId, trustedKey) { index ->
             val updated = mutableListOf<String>()
             val failed = mutableMapOf<String, Exception>()
             index.packages.forEach { entry ->
                 checkInterrupted()
+                if (allowedPackages != null && entry.id !in allowedPackages) return@forEach
                 try {
                     val installed = packages.load(entry.id, trustedKey) ?: return@forEach
                     if (entry.version == installed.manifest.version) return@forEach
@@ -57,11 +64,36 @@ internal class SandboxRepositoryUpdater(
         repositoryId: String,
         trustedKey: PublicKey,
         packageId: String,
+    ): SignedExtensionPackage.Manifest = installSelected(indexUrl, signatureUrl, repositoryId, trustedKey, packageId, false)
+
+    /** Recover only if the already-installed bytes exactly match this verified index entry. */
+    fun installOrRecover(
+        indexUrl: String,
+        signatureUrl: String,
+        repositoryId: String,
+        trustedKey: PublicKey,
+        packageId: String,
+    ): SignedExtensionPackage.Manifest = installSelected(indexUrl, signatureUrl, repositoryId, trustedKey, packageId, true)
+
+    private fun installSelected(
+        indexUrl: String,
+        signatureUrl: String,
+        repositoryId: String,
+        trustedKey: PublicKey,
+        packageId: String,
+        recover: Boolean,
     ): SignedExtensionPackage.Manifest = withVerifiedIndex(indexUrl, signatureUrl, repositoryId, trustedKey) { index ->
         require(SignedExtensionPackage.isValidId(packageId)) { "Invalid package ID" }
-        check(packages.load(packageId, trustedKey) == null) { "Package already installed" }
         val entry = requireNotNull(index.packages.singleOrNull { it.id == packageId }) { "Package is not in the signed index" }
-        installEntry(entry, trustedKey, null)
+        val existing = packages.load(packageId, trustedKey)
+        if (existing != null) {
+            check(recover) { "Package already installed" }
+            checkNotNull(packages.matchingArchive(packageId, trustedKey, entry.version, entry.sha256)) {
+                "Installed package does not match the signed index"
+            }
+        } else {
+            installEntry(entry, trustedKey, null)
+        }
     }
 
     private fun <T> withVerifiedIndex(
