@@ -31,6 +31,18 @@ public final class EntryPoint implements SandboxExtensionV1 {
                 Thread.sleep(1000);
             }
         }
+        if (request.contains("\"type\":\"search\"")) {
+            return "{\"type\":\"manga_page\",\"version\":1,\"manga\":[{\"ref\":\"fixture-title\",\"title\":\"Fixture\"}],\"hasNextPage\":false}";
+        }
+        if (request.contains("\"type\":\"details\"")) {
+            return "{\"type\":\"details\",\"version\":1,\"manga\":{\"ref\":\"fixture-title\",\"title\":\"Fixture Details\"}}";
+        }
+        if (request.contains("\"type\":\"chapters\"")) {
+            return "{\"type\":\"chapters\",\"version\":1,\"chapters\":[{\"ref\":\"fixture-chapter\",\"name\":\"Chapter 1\"}]}";
+        }
+        if (request.contains("\"type\":\"pages\"")) {
+            return "{\"type\":\"pages\",\"version\":1,\"pages\":[\"fixture-page\"]}";
+        }
         String[] arguments = request.split("\n", 2);
         String path = arguments[0];
         int port = Integer.parseInt(arguments[1]);

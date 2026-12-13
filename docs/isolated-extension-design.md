@@ -73,10 +73,13 @@ The service is not a usable extension runtime.
 The experimental SDK passes only strings and a restricted network interface. A
 host-side encoder creates bounded versioned discovery, popular, latest, search,
 details, chapter and page requests, and the decoder validates their response
-types, with message, list and text limits. References are opaque: the host
-must not fetch them directly as URLs. The emulator fixture exercises the signed
-package, SDK, callback and decoder together, but this is not a source adapter,
-repository ecosystem, production runtime or compatibility layer.
+types, with message, list and text limits. An experimental catalogue adapter
+maps these responses into source/search/detail/chapter objects using namespaced
+opaque references. It is not registered with the app: references must never be
+fetched directly as URLs, and source ID collision checks, filters, cover/page
+media, downloads and installation ownership are not yet implemented. The
+emulator fixture exercises the signed package, SDK, callback and adapter; it is
+not a repository ecosystem, production runtime or compatibility layer.
 
 ## Why this is a compatibility change
 
