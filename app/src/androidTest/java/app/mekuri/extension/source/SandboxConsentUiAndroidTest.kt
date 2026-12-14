@@ -56,7 +56,8 @@ class SandboxConsentUiAndroidTest {
             compose.onNodeWithText("Verified SHA-256 fingerprint").performScrollTo().performTextInput("0".repeat(64))
             compose.onNodeWithText("Trust repository").assertIsNotEnabled()
             assertTrue(trust.ids().none { it == repositoryId })
-            compose.onNodeWithText("Verified SHA-256 fingerprint").performTextClearance().performTextInput(fingerprint)
+            compose.onNodeWithText("Verified SHA-256 fingerprint").performTextClearance()
+            compose.onNodeWithText("Verified SHA-256 fingerprint").performTextInput(fingerprint)
             compose.waitUntil(timeoutMillis = 30_000) {
                 compose.onAllNodes(hasText("Trust repository") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
             }
