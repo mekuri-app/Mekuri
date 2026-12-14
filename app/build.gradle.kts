@@ -324,6 +324,9 @@ dependencies {
     // KMK -->
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
     // KMK <--
     testImplementation(libs.bundles.test)
     testRuntimeOnly(libs.junit.platform.launcher)
