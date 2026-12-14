@@ -56,6 +56,7 @@ internal class SandboxManagementScreen : Screen() {
         val context = LocalContext.current
         val environment = remember { SandboxEnvironment(context) }
         val scope = rememberCoroutineScope()
+        val loadError = stringResource(KMR.strings.mekuri_sandbox_state_error)
         var repositories by remember { mutableStateOf<List<TrustedSandboxRepositories.RepositoryIdentity>>(emptyList()) }
         var grants by remember { mutableStateOf<List<SandboxInstallationRegistry.Grant>>(emptyList()) }
         var catalog by remember { mutableStateOf<TrustedSandboxRepositories.Catalog?>(null) }
@@ -97,7 +98,7 @@ internal class SandboxManagementScreen : Screen() {
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
-                        if (failure == null) failure = "Unable to load sandbox state"
+                        if (failure == null) failure = loadError
                     } finally {
                         busy = false
                     }
@@ -123,13 +124,21 @@ internal class SandboxManagementScreen : Screen() {
                 Text(stringResource(KMR.strings.mekuri_sandbox_debug_warning), color = MaterialTheme.colorScheme.error)
                 if (busy) CircularProgressIndicator()
                 failure?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                Button(onClick = { addOpen = true }, enabled = !busy) {
+                Button(
+                    onClick = {
+                        failure = null
+                        addOpen = true
+                    },
+                    enabled = !busy,
+                ) {
                     Text(stringResource(KMR.strings.mekuri_sandbox_add_repository))
                 }
                 Text(stringResource(KMR.strings.mekuri_sandbox_trusted_repositories), style = MaterialTheme.typography.titleMedium)
                 repositories.forEach { repository ->
                     Text(repository.id, style = MaterialTheme.typography.titleSmall)
                     Text(repository.indexUrl)
+                    Text(repository.signatureUrl)
+                    Text(repository.allowedHosts.sorted().joinToString("\n"), style = MaterialTheme.typography.bodySmall)
                     Text(repository.fingerprint, style = MaterialTheme.typography.bodySmall)
                     TextButton(
                         enabled = !busy,
@@ -254,7 +263,7 @@ internal class SandboxManagementScreen : Screen() {
         }
 
         removeRepository?.let { repositoryId ->
-            RevokeDialog(repositoryId, busy, { removeRepository = null }) {
+            RevokeDialog(repositoryId, busy, failure, { removeRepository = null }) {
                 perform {
                     runInterruptible(Dispatchers.IO) { environment.revokeRepository(repositoryId) }
                     catalog = null
@@ -263,7 +272,7 @@ internal class SandboxManagementScreen : Screen() {
             }
         }
         removePackage?.let { packageId ->
-            RevokeDialog(packageId, busy, { removePackage = null }) {
+            RevokeDialog(packageId, busy, failure, { removePackage = null }) {
                 perform {
                     runInterruptible(Dispatchers.IO) { environment.revokeInstallation(packageId) }
                     removePackage = null
@@ -279,11 +288,16 @@ private fun FormField(value: String, onValueChange: (String) -> Unit, label: Str
 }
 
 @Composable
-private fun RevokeDialog(id: String, busy: Boolean, dismiss: () -> Unit, confirm: () -> Unit) {
+private fun RevokeDialog(id: String, busy: Boolean, failure: String?, dismiss: () -> Unit, confirm: () -> Unit) {
     AlertDialog(
         onDismissRequest = { if (!busy) dismiss() },
         title = { Text(stringResource(KMR.strings.mekuri_sandbox_revoke_title)) },
-        text = { Text("${stringResource(KMR.strings.mekuri_sandbox_revoke_warning)}\n\n$id") },
+        text = {
+            Column {
+                Text("${stringResource(KMR.strings.mekuri_sandbox_revoke_warning)}\n\n$id")
+                failure?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
         confirmButton = { TextButton(enabled = !busy, onClick = confirm) { Text(stringResource(KMR.strings.mekuri_sandbox_revoke)) } },
         dismissButton = { TextButton(enabled = !busy, onClick = dismiss) { Text(stringResource(MR.strings.action_cancel)) } },
     )
