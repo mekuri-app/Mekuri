@@ -35,7 +35,9 @@ fingerprint confirmation and serializes revocation with install/update operation
 An experimental installation registry records the owning repository and explicit
 per-package host grants, blocks execution while installation is pending, recovers
 only exact signed-index bytes, and restricts updates to the owning repository.
-The registry is not yet wired into a user interface. Its catalog preview verifies
+A debug-build-only experimental management screen exercises repository enrollment,
+manual fingerprint verification, catalog review, host consent and revocation. It
+is not available in release builds and is not yet fully tested. Its catalog preview verifies
 repository signatures and rollback state without downloading packages. Installation
 requires the exact reviewed repository identity (including key fingerprint, URLs
 and repository hosts) and signed package entry; it rechecks both immediately
@@ -48,8 +50,8 @@ not reactivate old grants or updates: each package must be explicitly approved
 again. Earlier experimental records without an enrollment identity fail closed
 and require revocation and re-enrollment rather than being silently migrated.
 An experimental periodic WorkManager worker can update all trusted repositories,
-but scheduling currently only occurs after an internal installation; there is no
-user-facing installer or trust UI yet. Interactive key enrollment/revocation, migration and production
+but scheduling currently only occurs after a debug or internal installation;
+there is no release-build installer or trust UI yet. Interactive key enrollment/revocation, migration and production
 execution are not implemented. Revocation may have to wait for ongoing network
 operations to finish; WorkManager scheduling and cancellation still need on-device
 end-to-end tests.

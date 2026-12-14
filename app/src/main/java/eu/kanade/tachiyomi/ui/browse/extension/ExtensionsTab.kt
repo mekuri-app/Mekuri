@@ -25,6 +25,7 @@ import eu.kanade.presentation.browse.ExtensionScreen
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.TabContent
 import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoresScreen
+import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.ui.browse.extension.details.ExtensionDetailsScreen
 import eu.kanade.tachiyomi.ui.webview.WebViewScreen
@@ -48,7 +49,7 @@ fun extensionsTab(
         titleRes = MR.strings.label_extensions,
         badgeNumber = state.updates.takeIf { it > 0 },
         searchEnabled = true,
-        actions = persistentListOf(
+        actions = persistentListOf<AppBar.AppBarAction>(
             // KMK -->
             AppBar.Action(
                 title = stringResource(KMR.strings.action_toggle_nsfw_only),
@@ -75,7 +76,18 @@ fun extensionsTab(
                 title = stringResource(MR.strings.extensionStores),
                 onClick = { navigator.push(ExtensionStoresScreen()) },
             ),
-        ),
+        ).let { actions ->
+            if (BuildConfig.DEBUG && extensionsScreenModel.sandboxModeActive) {
+                actions.add(
+                    AppBar.OverflowAction(
+                        title = stringResource(KMR.strings.mekuri_sandbox_debug_manager),
+                        onClick = { navigator.push(SandboxManagementScreen()) },
+                    ),
+                )
+            } else {
+                actions
+            }
+        },
         content = { contentPadding, _ ->
             BackHandler(enabled = state.searchQuery != null) {
                 extensionsScreenModel.search(null)
