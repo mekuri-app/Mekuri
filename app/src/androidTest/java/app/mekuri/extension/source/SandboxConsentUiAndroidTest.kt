@@ -2,6 +2,8 @@ package app.mekuri.extension.source
 
 import android.content.Context
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -36,7 +38,7 @@ class SandboxConsentUiAndroidTest {
         try {
             compose.setContent { Navigator(SandboxManagementScreen()) }
             compose.waitUntil(timeoutMillis = 30_000) {
-                compose.onAllNodes(androidx.compose.ui.test.hasText("Add sandbox repository")).fetchSemanticsNodes().isNotEmpty()
+                compose.onAllNodes(hasText("Add sandbox repository") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
             }
             compose.onNodeWithText("Add sandbox repository").performClick()
             compose.onNodeWithText("Repository ID").performTextInput(repositoryId)
@@ -47,7 +49,7 @@ class SandboxConsentUiAndroidTest {
                 .performTextInput(Base64.getEncoder().encodeToString(key.encoded))
             compose.onNodeWithText("Review", substring = false).performClick()
             compose.waitUntil(timeoutMillis = 30_000) {
-                compose.onAllNodes(androidx.compose.ui.test.hasText("Trust repository")).fetchSemanticsNodes().isNotEmpty()
+                compose.onAllNodes(hasText("Trust repository")).fetchSemanticsNodes().isNotEmpty()
             }
             compose.onNodeWithText("Trust repository").assertIsNotEnabled()
             assertTrue(trust.ids().none { it == repositoryId })
@@ -55,6 +57,9 @@ class SandboxConsentUiAndroidTest {
             compose.onNodeWithText("Trust repository").assertIsNotEnabled()
             assertTrue(trust.ids().none { it == repositoryId })
             compose.onNodeWithText("Verified SHA-256 fingerprint").performTextClearance().performTextInput(fingerprint)
+            compose.waitUntil(timeoutMillis = 30_000) {
+                compose.onAllNodes(hasText("Trust repository") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+            }
             compose.onNodeWithText("Trust repository").performClick()
             compose.waitUntil(timeoutMillis = 30_000) { repositoryId in trust.ids() }
             trust.withTrusted(repositoryId) { repository ->
