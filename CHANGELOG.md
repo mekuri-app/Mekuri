@@ -3,7 +3,7 @@
 Mekka's release notes use Komikku's New / Improve / Fix format. For the imported
 upstream history, see [Komikku's changelog](.github/UPSTREAM_CHANGELOG.md).
 
-## [r3] - Unreleased
+## [r3] - 2026-12-16
 
 ### Fix
 - Cancel a resumed app update download when WorkManager stops its worker, so a replaced or cancelled download no longer keeps writing to the update APK.
