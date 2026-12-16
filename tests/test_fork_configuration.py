@@ -33,7 +33,7 @@ class ForkConfigurationTest(unittest.TestCase):
 
     def test_about_screen_and_in_app_icons_use_mekka(self):
         source = self.text("app/src/main/java/eu/kanade/presentation/more/settings/screen/about/AboutScreen.kt")
-        self.assertIn("https://github.com/mekka-app/Mekka", source)
+        self.assertIn("https://github.com/mekuri-app/Mekuri", source)
         self.assertNotIn("https://komikku-app.github.io/privacy/", source)
         ns = "{http://schemas.android.com/apk/res/android}"
         for name in ("ic_komikku.xml", "ic_komikku_dark.xml"):
@@ -43,7 +43,7 @@ class ForkConfigurationTest(unittest.TestCase):
     def test_updater_targets_mekka_not_upstream(self):
         source = self.text("app/src/main/java/eu/kanade/tachiyomi/data/updater/AppUpdateChecker.kt")
         self.assertNotIn('"komikku-app/komikku', source)
-        self.assertIn('"mekka-app/Mekka"', source)
+        self.assertIn('"mekuri-app/Mekuri"', source)
         config = self.text("gradle/build-logic/src/main/kotlin/mihon/gradle/BuildConfig.kt")
         self.assertIn('enableUpdater: Boolean = project.hasProperty("enable-updater")', config)
         self.assertIn('includeTelemetry: Boolean = project.hasProperty("include-telemetry")', config)

@@ -8,7 +8,7 @@ argument-hint: "[PR number or URL]"
 
 Use the current branch and the user's branch restrictions. Do not create or
 switch branches unless permitted. Check for a clean working tree and existing
-pull request with `gh pr list --repo mekka-app/Mekka --head <current-branch>`.
+pull request with `gh pr list --repo mekuri-app/Mekuri --head <current-branch>`.
 Review the diff, upstream attribution, release notes, and any outstanding
 comments or conflicting migrations/version codes. Never send actions to Komikku's
 repository on Mekka's behalf.
