@@ -1,7 +1,7 @@
 # Mekka fork notice
 
 This repository is Mekka, based on Komikku. Its default branch is `main`, its
-repository is `mekka-app/Mekka`, and its application ID is `app.mekka`. Follow
+repository is `mekuri-app/Mekuri`, and its application ID is `app.mekka`. Follow
 the current user's branch and merge instructions. The Komikku guidance below is
 retained for architecture and upstream compatibility; its repository-specific
 workflow, signing, release, and branch assumptions do not override Mekka's.
