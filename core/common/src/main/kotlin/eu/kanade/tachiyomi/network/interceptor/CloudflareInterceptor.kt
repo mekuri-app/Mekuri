@@ -41,7 +41,8 @@ class CloudflareInterceptor(
     private val executor = ContextCompat.getMainExecutor(context)
 
     // Requests to a host share its lock while a challenge is solved under it alone, so concurrent requests wait for
-    // one WebView instead of each opening their own
+    // one WebView instead of each opening their own. A host only gets a lock when it returns a challenge, so the
+    // CDN and image hosts the app reaches don't each keep one for the life of the process.
     private val hostLocks = ConcurrentHashMap<String, ReentrantReadWriteLock>()
 
     // KMK -->
@@ -66,15 +67,26 @@ class CloudflareInterceptor(
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
-        val lock = hostLocks.computeIfAbsent(request.url.host) { ReentrantReadWriteLock() }
 
         // KMK -->
+        // A host gets a lock only when it returns a challenge, so the CDN and image hosts the app reaches don't each
+        // keep one for the life of the process. A request only takes the read hold when the host already has a lock:
+        // if it arrives while another solves the host's first challenge, it proceeds alongside that one and waits on
+        // the write hold below instead.
         val host = request.url.host
-        val (response, clearance, attempt) = lock.read {
+        val hostLock = hostLocks[host]
+        val (response, clearance, attempt) = if (hostLock != null) {
+            hostLock.read {
+                val response = chain.proceed(request)
+                if (!shouldIntercept(response)) return response
+                Triple(response, clearance(request.url), solveAttempts[host])
+            }
+        } else {
             val response = chain.proceed(request)
             if (!shouldIntercept(response)) return response
             Triple(response, clearance(request.url), solveAttempts[host])
         }
+        val lock = hostLock ?: hostLocks.computeIfAbsent(host) { ReentrantReadWriteLock() }
         // KMK <--
 
         // write releases the read hold of a request made from within another to the same host, like an extension
