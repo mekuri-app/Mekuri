@@ -33,14 +33,6 @@ Severity: **race** = only under a thread-timing window, **minor** = small user i
 - **Fix:** when the composable leaves composition (a `DisposableEffect` over the screen), destroy every window's `webView`.
 - **Upstream:** not fixed; mihon/main's dispose logic is unchanged, including after its Navigation 3 rewrite (`c0d3aeaeb5`).
 
-## `CloudflareInterceptor.hostLocks` is never pruned
-
-- **Severity:** leak (small)
-- **Where:** the per-host lock map in `core/common/src/main/kotlin/eu/kanade/tachiyomi/network/interceptor/CloudflareInterceptor.kt` (mihon `5a5ff22c37`, picked as `cd262d11d9`).
-- **What happens:** `intercept` creates an entry for every host the shared client contacts, before knowing whether a challenge happens, and nothing removes it. Every CDN and image host the app ever reaches keeps a lock object for the life of the process.
-- **Fix:** only keep state for hosts that returned a challenge (take the lock only when an entry exists, create it on the first challenge), or use a bounded or weak-valued map.
-- **Upstream:** not fixed in mihon/main.
-
 ## The cherry-pick log's copy check treats app names in code as the same name
 
 - **Severity:** minor (only the cherry-pick log tooling; needs an SY copy whose only difference is an app name in code)
@@ -106,15 +98,6 @@ Severity: **race** = only under a thread-timing window, **minor** = small user i
 - **Fix:** write from the offset only for a 206. For a 200 with `downloadedBytes > 0`, truncate the file (`setLength(0)`) and write from 0.
 - **Not fixed in komikku-app/komikku's feat/app-update:** unlikely with GitHub, and the small fix belongs with the cancellation fix above in the shared helper.
 - **Upstream:** not applicable (Komikku's own resume download).
-
-## Kavita and Suwayomi source IDs are computed in two places
-
-- **Severity:** minor (no user impact today; the copies can drift apart)
-- **Where:** `KAVITA_IDS` and `SUWAYOMI_IDS` in `source-api/src/commonMain/kotlin/exh/source/SourceIds.kt` (used by `Kavita.getAcceptedSources` and `Suwayomi.getAcceptedSources`), and the ID computations in `Kavita.loadOAuth` (`app/src/main/java/eu/kanade/tachiyomi/data/track/kavita/Kavita.kt`) and `SuwayomiApi` (`app/src/main/java/eu/kanade/tachiyomi/data/track/suwayomi/SuwayomiApi.kt`).
-- **What happens:** the trackers accept sources by ID, and the accepted IDs come from `sourceIdOf` in `SourceIds.kt`. The tracker code still hashes the same keys (`kavita_<n>/all/1`, `tachidesk/en/1`) with its own MD5 code to find the source it reads preferences from. If one side changes its key (an extension renames its source or bumps `versionId`) and the other doesn't, the tracker accepts a source it can't log in to, or logs in to one it no longer accepts. `SourceIdsTest` pins both constants to today's values, so only a change to `SourceIds.kt` is caught.
-- **Fix:** have `Kavita.loadOAuth` loop over `KAVITA_IDS.withIndex()` (the set keeps the order of instances 1 to 3, which `oauth.authentications` is indexed by) and `SuwayomiApi` use `SUWAYOMI_IDS.single()`, deleting their MD5 code.
-- **Not fixed in komikku-app/komikku's chore/source-id-matching:** that branch only replaces class-name matching with ID matching, and both files are mihon code; changing how they find their source is a separate change to upstream code.
-- **Upstream:** not applicable (mihon matches these trackers by class name and computes the IDs only in the tracker code).
 
 ## Delegated source IDs are kept after their extension is uninstalled
 
