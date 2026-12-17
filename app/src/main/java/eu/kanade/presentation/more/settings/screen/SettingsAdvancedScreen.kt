@@ -488,6 +488,7 @@ object SettingsAdvancedScreen : SearchableSettings {
         val context = LocalContext.current
         val uriHandler = LocalUriHandler.current
         val extensionInstallerPref = basePreferences.extensionInstaller
+        val sandboxExtensions by basePreferences.sandboxExtensions.collectAsState()
         var shizukuMissing by rememberSaveable { mutableStateOf(false) }
         val trustExtension = remember { Injekt.get<TrustExtension>() }
 
@@ -517,6 +518,11 @@ object SettingsAdvancedScreen : SearchableSettings {
         return Preference.PreferenceGroup(
             title = stringResource(MR.strings.label_extensions),
             preferenceItems = persistentListOf(
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = basePreferences.sandboxExtensions,
+                    title = stringResource(KMR.strings.pref_sandbox_extensions),
+                    subtitle = stringResource(KMR.strings.pref_sandbox_extensions_summary),
+                ),
                 Preference.PreferenceItem.ListPreference(
                     preference = extensionInstallerPref,
                     entries = extensionInstallerPref.entries
@@ -531,6 +537,7 @@ object SettingsAdvancedScreen : SearchableSettings {
                         .associateWith { stringResource(it.titleRes) }
                         .toImmutableMap(),
                     title = stringResource(MR.strings.ext_installer_pref),
+                    enabled = !sandboxExtensions,
                     onValueChanged = {
                         if (it == BasePreferences.ExtensionInstaller.SHIZUKU &&
                             !context.isShizukuInstalled

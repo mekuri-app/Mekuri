@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sign the two Mekka release variants. Never enable shell tracing in this script.
+# Sign the two Mekuri release variants. Never enable shell tracing in this script.
 set -euo pipefail
 
 if [[ $# != 3 || ! $1 =~ ^r[1-9][0-9]*$ ]]; then
@@ -10,10 +10,10 @@ tag=$1
 input=$2
 output=$3
 : "${ANDROID_HOME:?ANDROID_HOME must point to the Android SDK}"
-: "${MEKKA_KEYSTORE_BASE64:?Mekka keystore is missing}"
-: "${MEKKA_KEYSTORE_PASSWORD:?Mekka keystore password is missing}"
-: "${MEKKA_KEY_ALIAS:?Mekka key alias is missing}"
-: "${MEKKA_KEY_PASSWORD:?Mekka key password is missing}"
+: "${MEKKA_KEYSTORE_BASE64:?Mekuri keystore is missing}"
+: "${MEKKA_KEYSTORE_PASSWORD:?Mekuri keystore password is missing}"
+: "${MEKKA_KEY_ALIAS:?Mekuri key alias is missing}"
+: "${MEKKA_KEY_PASSWORD:?Mekuri key password is missing}"
 
 build_tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort -V | tail -1)
 zipalign="$ANDROID_HOME/build-tools/$build_tools/zipalign"
@@ -41,11 +41,11 @@ for abi in arm64-v8a universal; do
     stage="signing $abi"
     "$apksigner" sign --ks "$tmp/release.jks" --ks-key-alias "$MEKKA_KEY_ALIAS" \
         --ks-pass env:MEKKA_KEYSTORE_PASSWORD --key-pass env:MEKKA_KEY_PASSWORD \
-        --out "$output/Mekka-$abi-$tag.apk" "$tmp/$abi-aligned.apk"
+        --out "$output/Mekuri-$abi-$tag.apk" "$tmp/$abi-aligned.apk"
     stage="checking alignment for $abi"
-    "$zipalign" -c -P 16 4 "$output/Mekka-$abi-$tag.apk"
+    "$zipalign" -c -P 16 4 "$output/Mekuri-$abi-$tag.apk"
     stage="verifying signature for $abi"
-    verification=$("$apksigner" verify --verbose --print-certs "$output/Mekka-$abi-$tag.apk")
+    verification=$("$apksigner" verify --verbose --print-certs "$output/Mekuri-$abi-$tag.apk")
     printf '%s\n' "$verification"
     stage="checking certificate for $abi"
     fingerprint=$(printf '%s\n' "$verification" | sed -n 's/^.*Signer.*certificate SHA-256 digest: //p')
@@ -56,7 +56,7 @@ for abi in arm64-v8a universal; do
     fi
     certificate=$fingerprint
     stage="reading Android package metadata for $abi"
-    badging=$("$aapt" dump badging "$output/Mekka-$abi-$tag.apk")
+    badging=$("$aapt" dump badging "$output/Mekuri-$abi-$tag.apk")
     package_line=${badging%%$'\n'*}
     stage="checking Android package metadata for $abi: $package_line"
     [[ $package_line == "package: name='app.mekka' versionCode='${tag#r}' "* ]] || {

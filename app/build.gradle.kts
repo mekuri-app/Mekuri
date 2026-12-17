@@ -33,7 +33,7 @@ android {
         // KMK <--
 
         // KMK -->
-        // Preview release numbers belong to Mekka, not to Komikku's Git history.
+        // Preview release numbers belong to Mekuri, not to Komikku's Git history.
         versionCode = providers.gradleProperty("mekkaReleaseNumber").map(String::toInt).getOrElse(1)
         versionName = "0.1.0"
         // KMK <--

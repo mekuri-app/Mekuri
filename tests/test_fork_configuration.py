@@ -1,4 +1,4 @@
-"""Regression checks for Mekka's fork identity and safe build defaults."""
+"""Regression checks for Mekuri's fork identity and safe build defaults."""
 
 import unittest
 import xml.etree.ElementTree as ET
@@ -19,9 +19,9 @@ class ForkConfigurationTest(unittest.TestCase):
 
     def test_app_label(self):
         root = ET.parse(ROOT / "app/src/main/res/values/strings.xml").getroot()
-        self.assertEqual(root.find("string[@name='app_name']").text, "Mekka")
+        self.assertEqual(root.find("string[@name='app_name']").text, "Mekuri")
 
-    def test_launcher_variants_use_mekka_mark(self):
+    def test_launcher_variants_use_mekuri_mark(self):
         ns = {"android": "http://schemas.android.com/apk/res/android"}
         foregrounds = []
         for variant in ("main", "debug", "beta"):
@@ -29,16 +29,34 @@ class ForkConfigurationTest(unittest.TestCase):
             root = ET.parse(path).getroot()
             foregrounds.append(root.find("path").get(f"{{{ns['android']}}}pathData"))
         self.assertEqual(len(set(foregrounds)), 1)
-        self.assertTrue(foregrounds[0].startswith("M29,76"))
+        self.assertTrue(foregrounds[0].startswith("M58.71,79.32"))
 
-    def test_about_screen_and_in_app_icons_use_mekka(self):
+    def test_vector_variants_share_the_new_mark_and_keep_colors(self):
+        ns = "{http://schemas.android.com/apk/res/android}"
+        files = [
+            *(f"app/src/{variant}/res/drawable/ic_launcher_foreground.xml" for variant in ("main", "debug", "beta")),
+            "app/src/main/res/drawable/ic_launcher_monochrome.xml",
+            "app/src/main/res/drawable/ic_komikku.xml",
+            "app/src/main/res/drawable/ic_komikku_dark.xml",
+        ]
+        paths = []
+        colors = []
+        for filename in files:
+            path = ET.parse(ROOT / filename).getroot().find("path")
+            paths.append(path.get(f"{ns}pathData"))
+            colors.append(path.get(f"{ns}fillColor"))
+        self.assertEqual(len(set(paths)), 1)
+        self.assertTrue(paths[0].startswith("M58.71,79.32"))
+        self.assertEqual(colors, ["#FFFFFFFF"] * 5 + ["#FF263A75"])
+
+    def test_about_screen_and_in_app_icons_use_mekuri(self):
         source = self.text("app/src/main/java/eu/kanade/presentation/more/settings/screen/about/AboutScreen.kt")
         self.assertIn("https://github.com/mekuri-app/Mekuri", source)
         self.assertNotIn("https://komikku-app.github.io/privacy/", source)
         ns = "{http://schemas.android.com/apk/res/android}"
         for name in ("ic_komikku.xml", "ic_komikku_dark.xml"):
             root = ET.parse(ROOT / f"app/src/main/res/drawable/{name}").getroot()
-            self.assertTrue(root.find("path").get(f"{ns}pathData").startswith("M29,76"))
+            self.assertTrue(root.find("path").get(f"{ns}pathData").startswith("M58.71,79.32"))
 
     def test_updater_targets_mekka_not_upstream(self):
         source = self.text("app/src/main/java/eu/kanade/tachiyomi/data/updater/AppUpdateChecker.kt")
@@ -61,6 +79,9 @@ class ForkConfigurationTest(unittest.TestCase):
         self.assertNotIn("sign-android-release", workflow)
         self.assertIn("./gradlew assembleDebug", workflow)
         self.assertIn("emulator-startup-smoke.sh", workflow)
+        release = self.text(".github/workflows/mekka-release.yml")
+        self.assertIn('Mekka-universal-$previous.apk', release)
+        self.assertIn('Mekuri-universal-$previous.apk', release)
 
 
 if __name__ == "__main__":

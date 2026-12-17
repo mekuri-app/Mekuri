@@ -22,6 +22,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -71,6 +72,9 @@ abstract class SearchScreenModel(
     // Keyed by instance, not ID, so a source replaced by an extension update gets its new name
     private val sourceSortNames = ConcurrentHashMap<Source, String>()
 
+    @Volatile
+    private var extensionRanks: Map<Long, Int> = emptyMap()
+
     protected val Source.isPinned: Boolean
         get() = id in pinnedSourceIds
 
@@ -88,6 +92,7 @@ abstract class SearchScreenModel(
             { (map[it] as? SearchItemResult.Success)?.isEmpty ?: true },
             // KMK -->
             { !it.isPinned },
+            { extensionRanks[it.id] ?: Int.MAX_VALUE },
             { it.sortName },
             // toSortedMap() drops keys that compare equal, so sources sharing a name and language need a unique tie-breaker
             { it.id },
@@ -96,6 +101,19 @@ abstract class SearchScreenModel(
     }
 
     init {
+        screenModelScope.launch {
+            runCatching {
+                combine(extensionManager.installedExtensionsFlow, preferences.extensionOrder.changes()) { extensions, order ->
+                    val ranks = order.mapNotNull { entry ->
+                        val separator = entry.indexOf('|')
+                        if (separator < 0) null else entry.substring(separator + 1) to entry.substring(0, separator).toIntOrNull()
+                    }.toMap()
+                    extensions.flatMap { extension ->
+                        extension.sources.map { it.id to (ranks[extension.pkgName] ?: Int.MAX_VALUE) }
+                    }.toMap()
+                }.collectLatest { extensionRanks = it }
+            }
+        }
         screenModelScope.launch {
             preferences.globalSearchFilterState.changes().collectLatest { state ->
                 mutableState.update { it.copy(onlyShowHasResults = state) }
@@ -131,6 +149,7 @@ abstract class SearchScreenModel(
                     // KMK -->
                     // Runs on the main thread each time the search screen recomposes, through hasPinnedSources()
                     { !it.isPinned },
+                    { extensionRanks[it.id] ?: Int.MAX_VALUE },
                     { it.sortName },
                     // KMK <--
                 ),

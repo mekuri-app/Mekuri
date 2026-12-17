@@ -1,17 +1,17 @@
 ---
 name: pull-request
-description: Verify and prepare a Mekka pull request from the current branch, including Android CI, release packaging, reviews, and explicit merge authorization.
+description: Verify and prepare a Mekuri pull request from the current branch, including Android CI, release packaging, reviews, and explicit merge authorization.
 argument-hint: "[PR number or URL]"
 ---
 
-# Mekka pull requests
+# Mekuri pull requests
 
 Use the current branch and the user's branch restrictions. Do not create or
 switch branches unless permitted. Check for a clean working tree and existing
 pull request with `gh pr list --repo mekuri-app/Mekuri --head <current-branch>`.
 Review the diff, upstream attribution, release notes, and any outstanding
 comments or conflicting migrations/version codes. Never send actions to Komikku's
-repository on Mekka's behalf.
+repository on Mekuri's behalf.
 
 Run the available checks: `python3 -m unittest discover -s tests -v`,
 `./gradlew spotlessCheck`, `./gradlew assembleDebug`,

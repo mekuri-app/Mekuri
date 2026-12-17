@@ -108,6 +108,7 @@ class GlobalSearchScreen(
                 // KMK -->
                 bulkFavoriteScreenModel = bulkFavoriteScreenModel,
                 hasPinnedSources = screenModel.hasPinnedSources(),
+                onOpenTrackerSearch = { navigator.push(eu.kanade.tachiyomi.ui.browse.trackersearch.TrackerCatalogSearchScreen(state.searchQuery.orEmpty())) },
                 // KMK <--
             )
         }

@@ -1,13 +1,13 @@
-# Mekka fork notice
+# Mekuri fork notice
 
-This repository is Mekka, based on Komikku. Its default branch is `main`, its
+This repository is Mekuri, based on Komikku. Its default branch is `main`, its
 repository is `mekuri-app/Mekuri`, and its application ID is `app.mekka`. Follow
 the current user's branch and merge instructions. The Komikku guidance below is
 retained for architecture and upstream compatibility; its repository-specific
-workflow, signing, release, and branch assumptions do not override Mekka's.
+workflow, signing, release, and branch assumptions do not override Mekuri's.
 Never run Komikku release workflows against upstream repositories or secrets.
-Mekka release and CI instructions are in `README.md` and `.github/workflows/`.
-The inherited cherry-pick log configuration is a Komikku snapshot, not a Mekka
+Mekuri release and CI instructions are in `README.md` and `.github/workflows/`.
+The inherited cherry-pick log configuration is a Komikku snapshot, not a Mekuri
 upstream-sync configuration; check and adapt it before regenerating the log.
 
 # Komikku – AI Agent Guide

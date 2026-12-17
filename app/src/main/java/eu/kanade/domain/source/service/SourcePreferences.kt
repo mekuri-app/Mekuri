@@ -30,6 +30,8 @@ class SourcePreferences(
 
     val incognitoExtensions: Preference<Set<String>> = preferenceStore.getStringSet("incognito_extensions", emptySet())
 
+    val extensionOrder: Preference<Set<String>> = preferenceStore.getStringSet("extension_order", emptySet())
+
     val pinnedSources: Preference<Set<String>> = preferenceStore.getStringSet(
         // KMK -->
         PINNED_SOURCES_PREF_KEY,

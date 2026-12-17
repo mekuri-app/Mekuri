@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check that signed Mekka APKs contain the requested native architectures."""
+"""Check that signed Mekuri APKs contain the requested native architectures."""
 
 import re
 import sys
@@ -16,7 +16,7 @@ def verify(tag, directory):
     if not re.fullmatch(r"r[1-9][0-9]*", tag):
         raise ValueError("Invalid release tag")
     for variant, expected in EXPECTED.items():
-        apk = Path(directory) / f"Mekka-{variant}-{tag}.apk"
+        apk = Path(directory) / f"Mekuri-{variant}-{tag}.apk"
         with ZipFile(apk) as archive:
             if "AndroidManifest.xml" not in archive.namelist():
                 raise ValueError(f"{apk}: missing Android manifest")

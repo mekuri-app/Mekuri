@@ -1,9 +1,11 @@
 package eu.kanade.presentation.util
 
 import cafe.adriel.voyager.core.screen.Screen
+import eu.kanade.presentation.browse.ExtensionOrderScreen
 import eu.kanade.presentation.more.settings.screen.SettingsDataScreen
 import eu.kanade.presentation.more.settings.screen.SettingsMainScreen
 import eu.kanade.presentation.more.settings.screen.about.AboutScreen
+import eu.kanade.tachiyomi.ui.browse.trackersearch.TrackerCatalogSearchScreen
 import eu.kanade.tachiyomi.ui.download.DownloadQueueScreen
 import eu.kanade.tachiyomi.ui.home.HomeScreen
 import io.kotest.matchers.shouldBe
@@ -27,6 +29,14 @@ class ScreenSerializationTest {
         val restored = screen.roundTrip().shouldBeInstanceOf<AboutScreen>()
 
         restored.key shouldBe screen.key
+    }
+
+    @Test
+    fun `new browse screens preserve their state when restored`() {
+        listOf(ExtensionOrderScreen(), TrackerCatalogSearchScreen("manga query")).forEach { screen ->
+            val restored = screen.roundTrip().shouldBeInstanceOf<Screen>()
+            restored.key shouldBe screen.key
+        }
     }
 
     @Test

@@ -1,7 +1,17 @@
-# Mekka Changelog
+# Mekuri Changelog
 
-Mekka's release notes use Komikku's New / Improve / Fix format. For the imported
+Mekuri's release notes use Komikku's New / Improve / Fix format. For the imported
 upstream history, see [Komikku's changelog](.github/UPSTREAM_CHANGELOG.md).
+
+## [r4] - 2026-12-16
+
+### New
+- Add a sandboxed extension-install option that installs extensions privately without requesting Android package-install permission.
+- Allow users to reorder installed extensions and apply that preference to extension search results.
+- Add cross-service tracker search from global search for logged-in, supported tracking services.
+
+### Improve
+- Rebrand the app label, project metadata, documentation, workflows, and preview APK filenames to Mekuri.
 
 ## [r3] - 2026-12-16
 
@@ -26,10 +36,10 @@ upstream history, see [Komikku's changelog](.github/UPSTREAM_CHANGELOG.md).
 
 ### New
 - Import Komikku's reader, library, sources, translations, and upstream history.
-- Introduce Mekka's own app identity, launcher, and release builds for arm64 and universal devices.
+- Introduce Mekuri's own app identity, launcher, and release builds for arm64 and universal devices.
 
 ### Improve
-- Add Android CI, release signing verification, and independent Mekka release notes.
+- Add Android CI, release signing verification, and independent Mekuri release notes.
 - Preserve Komikku's original documentation, attribution, and automation for reference.
 
 ### Fix

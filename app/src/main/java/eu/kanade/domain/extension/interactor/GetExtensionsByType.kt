@@ -20,13 +20,19 @@ class GetExtensionsByType(
             extensionManager.installedExtensionsFlow,
             extensionManager.untrustedExtensionsFlow,
             extensionManager.availableExtensionsFlow,
-        ) { enabledLanguages, _installed, _untrusted, _available ->
+            preferences.extensionOrder.changes(),
+        ) { enabledLanguages, _installed, _untrusted, _available, extensionOrder ->
+            val extensionRanks = extensionOrder.mapNotNull { entry ->
+                val separator = entry.indexOf('|')
+                if (separator < 0) null else entry.substring(separator + 1) to entry.substring(0, separator).toIntOrNull()
+            }.toMap()
             val (updates, installed) = _installed
                 .filter { (showNsfwSources || !it.isNsfw) }
                 .sortedWith(
                     compareBy<Extension.Installed> {
                         !it.isObsolete /* SY --> */ && !it.isRedundant /* SY <-- */
-                    }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name },
+                    }.thenBy { extensionRanks[it.pkgName] ?: Int.MAX_VALUE }
+                        .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name },
                 )
                 .partition { it.hasUpdate }
 

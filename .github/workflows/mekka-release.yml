@@ -1,10 +1,10 @@
-name: Mekka Preview Release
+name: Mekuri Preview Release
 
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Mekka release tag, for example r1'
+        description: 'Mekuri release tag, for example r1'
         required: true
         type: string
 
@@ -40,7 +40,7 @@ jobs:
             exit 1
           fi
           python3 .github/scripts/release-notes.py "$RELEASE_TAG" > "$RUNNER_TEMP/release-notes.md"
-      - name: Require Mekka signing credentials
+      - name: Require Mekuri signing credentials
         env:
           MEKKA_KEYSTORE_BASE64: ${{ secrets.MEKKA_KEYSTORE_BASE64 }}
           MEKKA_KEYSTORE_PASSWORD: ${{ secrets.MEKKA_KEYSTORE_PASSWORD }}
@@ -48,7 +48,7 @@ jobs:
           MEKKA_KEY_PASSWORD: ${{ secrets.MEKKA_KEY_PASSWORD }}
         run: |
           test -n "$MEKKA_KEYSTORE_BASE64" && test -n "$MEKKA_KEYSTORE_PASSWORD" && test -n "$MEKKA_KEY_ALIAS" && test -n "$MEKKA_KEY_PASSWORD" || {
-            echo 'Configure all four Mekka signing secrets before running a release.' >&2
+            echo 'Configure all four Mekuri signing secrets before running a release.' >&2
             exit 1
           }
       - name: Validate Gradle wrapper
@@ -81,17 +81,22 @@ jobs:
         run: |
           previous=$(git tag --list 'r*' | grep -E '^r[1-9][0-9]*$' | sort -V | tail -1 || true)
           if [[ -z "$previous" ]]; then
-            [[ "$RELEASE_TAG" == r1 ]] || { echo 'No earlier Mekka release tag found.' >&2; exit 1; }
+            [[ "$RELEASE_TAG" == r1 ]] || { echo 'No earlier Mekuri release tag found.' >&2; exit 1; }
             exit 0
           fi
           (( ${RELEASE_TAG#r} > ${previous#r} )) || { echo 'Release numbers must increase.' >&2; exit 1; }
-          gh release download "$previous" --repo "$GITHUB_REPOSITORY" --pattern "Mekka-universal-$previous.apk" --dir "$RUNNER_TEMP/previous"
+          previous_asset="Mekuri-universal-$previous.apk"
+          if ! gh release download "$previous" --repo "$GITHUB_REPOSITORY" --pattern "$previous_asset" --dir "$RUNNER_TEMP/previous"; then
+            # r1-r3 were published under the old Mekka filename.
+            previous_asset="Mekka-universal-$previous.apk"
+            gh release download "$previous" --repo "$GITHUB_REPOSITORY" --pattern "$previous_asset" --dir "$RUNNER_TEMP/previous"
+          fi
           tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort -V | tail -1)
           signer="$ANDROID_HOME/build-tools/$tools/apksigner"
-          previous_cert=$("$signer" verify --print-certs "$RUNNER_TEMP/previous/Mekka-universal-$previous.apk" | sed -n 's/^.*Signer.*certificate SHA-256 digest: //p')
-          current_cert=$("$signer" verify --print-certs "$RUNNER_TEMP/mekka-release/Mekka-universal-$RELEASE_TAG.apk" | sed -n 's/^.*Signer.*certificate SHA-256 digest: //p')
+          previous_cert=$("$signer" verify --print-certs "$RUNNER_TEMP/previous/$previous_asset" | sed -n 's/^.*Signer.*certificate SHA-256 digest: //p')
+          current_cert=$("$signer" verify --print-certs "$RUNNER_TEMP/mekka-release/Mekuri-universal-$RELEASE_TAG.apk" | sed -n 's/^.*Signer.*certificate SHA-256 digest: //p')
           [[ -n "$previous_cert" && "$previous_cert" == "$current_cert" ]] || {
-            echo 'The release signing certificate does not match the previous Mekka release.' >&2
+            echo 'The release signing certificate does not match the previous Mekuri release.' >&2
             exit 1
           }
           echo "Signing certificate matches $previous."
@@ -100,7 +105,7 @@ jobs:
         with:
           tag_name: ${{ inputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: Mekka Preview ${{ inputs.tag }}
+          name: Mekuri Preview ${{ inputs.tag }}
           body_path: ${{ runner.temp }}/release-notes.md
           files: ${{ runner.temp }}/mekka-release/*.apk
           fail_on_unmatched_files: true

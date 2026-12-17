@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create release notes from the Mekka changelog and previous Mekka tag."""
+"""Create release notes from the Mekuri changelog and previous Mekuri tag."""
 
 import re
 import subprocess
