@@ -61,6 +61,11 @@ class ForkConfigurationTest(unittest.TestCase):
         self.assertTrue(paths[0].startswith("M58.71,79.32"))
         self.assertEqual(colors, ["#FFFFFFFF"] * 5 + ["#FF263A75"])
 
+    def test_tracker_catalog_results_can_be_matched_to_installed_sources(self):
+        screen = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/browse/trackersearch/TrackerCatalogSearchScreen.kt")
+        self.assertIn("navigator.push(GlobalSearchScreen(match.title))", screen)
+        self.assertIn("context.openInBrowser(match.tracking_url)", screen)
+
     def test_about_screen_and_in_app_icons_use_mekuri(self):
         source = self.text("app/src/main/java/eu/kanade/presentation/more/settings/screen/about/AboutScreen.kt")
         self.assertIn("https://github.com/mekuri-app/Mekuri", source)

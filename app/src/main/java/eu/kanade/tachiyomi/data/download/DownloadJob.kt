@@ -159,5 +159,5 @@ class DownloadJob(private val context: Context, workerParams: WorkerParameters) 
 internal fun shouldKeepDownloadWorker(isStopped: Boolean, downloaderRunning: Boolean, networkAllowed: Boolean): Boolean =
     !isStopped && downloaderRunning && networkAllowed
 
-private const val WORKER_POLL_INTERVAL_MILLIS = 250L
+private const val WORKER_POLL_INTERVAL_MILLIS = 1_000L
 // KMK <--
