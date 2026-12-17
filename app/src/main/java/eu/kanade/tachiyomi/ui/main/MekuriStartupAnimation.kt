@@ -56,11 +56,11 @@ internal fun MekuriStartupAnimation(onFinished: () -> Unit) {
 
     LaunchedEffect(targetBackground) {
         logoVisible = true
-        delay(LOGO_REVEAL_MILLIS)
+        delay(LOGO_REVEAL_MILLIS.toLong())
         backgroundTransitionStarted = true
         delay(BACKGROUND_TRANSITION_MILLIS.toLong())
         nameVisible = true
-        delay(NAME_HOLD_MILLIS)
+        delay(NAME_HOLD_MILLIS.toLong())
         exitStarted = true
         delay(EXIT_FADE_MILLIS.toLong())
         onFinished()
