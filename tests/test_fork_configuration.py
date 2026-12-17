@@ -94,6 +94,8 @@ class ForkConfigurationTest(unittest.TestCase):
         self.assertIn("arm64-release-install-smoke", workflow)
         self.assertIn("runs-on: ubuntu-24.04-arm", workflow)
         self.assertIn("arch: arm64-v8a", workflow)
+        self.assertIn("system-images;android-34;google_apis;arm64-v8a", workflow)
+        self.assertIn("force-avd-creation: false", workflow)
         self.assertIn("emulator-arm64-install-smoke.sh", workflow)
         release = self.text(".github/workflows/mekka-release.yml")
         self.assertIn('Mekka-universal-$previous.apk', release)
