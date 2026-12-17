@@ -190,9 +190,9 @@ import kotlin.random.Random
     /**
      * @deprecated Since extension-lib 1.5
      */
-    /* SY --> */
     @Deprecated("The regular client handles Cloudflare by default", ReplaceWith("client"))
     @Suppress("UNUSED")
+    /* SY --> */
     open /* SY <-- */val cloudflareClient: OkHttpClient
         get() = client
 

@@ -103,7 +103,7 @@ class Kavita(id: Long) : BaseTracker(id, "Kavita"), EnhancedTracker {
 
     // KMK -->
     override fun getAcceptedSources() = KAVITA_IDS
-        // KMK <--
+    // KMK <--
 
     override suspend fun match(manga: Manga): TrackSearch? =
         try {
