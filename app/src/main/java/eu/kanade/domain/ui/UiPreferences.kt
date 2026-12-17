@@ -2,6 +2,7 @@ package eu.kanade.domain.ui
 
 import androidx.compose.material3.FabPosition
 import com.materialkolor.PaletteStyle
+import eu.kanade.domain.ui.model.AppIcon
 import eu.kanade.domain.ui.model.AppTheme
 import eu.kanade.domain.ui.model.TabletUiMode
 import eu.kanade.domain.ui.model.ThemeMode
@@ -16,17 +17,25 @@ class UiPreferences(
     preferenceStore: PreferenceStore,
 ) {
 
-    val themeMode: Preference<ThemeMode> = preferenceStore.getEnum("pref_theme_mode_key", ThemeMode.SYSTEM)
+    // KMK -->
+    val themeMode: Preference<ThemeMode> = preferenceStore.getEnum("pref_theme_mode_key", ThemeMode.DARK)
 
     val appTheme: Preference<AppTheme> = preferenceStore.getEnum(
         "pref_app_theme",
-        AppTheme.MONET,
+        AppTheme.DEFAULT,
     )
+    // KMK <--
 
     val themeDarkAmoled: Preference<Boolean> = preferenceStore.getBoolean("pref_theme_dark_amoled_key", false)
 
     // KMK -->
-    val colorTheme: Preference<Int> = preferenceStore.getInt("pref_color_theme", 0xFFDF0090.toInt())
+    val appIcon: Preference<AppIcon> = preferenceStore.getEnum("pref_app_icon", AppIcon.DEFAULT)
+
+    val startupBackgroundColor: Preference<Int> = preferenceStore.getInt("pref_startup_background_color", 0xFF121212.toInt())
+    // KMK <--
+
+    // KMK -->
+    val colorTheme: Preference<Int> = preferenceStore.getInt("pref_color_theme", 0xFFE5E5E5.toInt())
 
     val customThemeStyle: Preference<PaletteStyle> = preferenceStore.getEnum("pref_custom_theme_style_key", PaletteStyle.Fidelity)
 

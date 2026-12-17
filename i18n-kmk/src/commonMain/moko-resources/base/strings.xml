@@ -248,4 +248,12 @@
     <string name="pref_discord_show_download_button_summary">Displays a button to download the app</string>
     <string name="pref_discord_show_discord_button">Show Discord Button</string>
     <string name="pref_discord_show_discord_button_summary">Displays a button to join the Discord server</string>
+    <!-- R5 branding -->
+    <string name="pref_category_branding">Branding</string>
+    <string name="pref_app_icon">App icon</string>
+    <string name="app_icon_default">Mekuri monochrome</string>
+    <string name="app_icon_manga">Manga artwork</string>
+    <string name="app_icon_apply_failed">Unable to change the app icon</string>
+    <string name="pref_startup_background">Startup background</string>
+    <string name="startup_background_description">Choose a background color for the launch animation</string>
 </resources>

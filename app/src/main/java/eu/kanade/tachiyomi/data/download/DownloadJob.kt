@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.asFlow
+import androidx.work.BackoffPolicy
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
@@ -19,16 +20,20 @@ import eu.kanade.tachiyomi.util.system.activeNetworkState
 import eu.kanade.tachiyomi.util.system.networkStateFlow
 import eu.kanade.tachiyomi.util.system.notificationBuilder
 import eu.kanade.tachiyomi.util.system.setForegroundSafely
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.combineTransform
-import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
 import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.i18n.R
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import java.util.concurrent.TimeUnit
 
 /**
  * This worker is used to manage the downloader. The system can decide to stop the worker, in
@@ -60,34 +65,46 @@ class DownloadJob(private val context: Context, workerParams: WorkerParameters) 
     }
 
     override suspend fun doWork(): Result {
-        var networkCheck = checkNetworkState(
+        val networkCheck = checkNetworkState(
             applicationContext.activeNetworkState(),
             downloadPreferences.downloadOnlyOverWifi.get(),
         )
-        var active = networkCheck && downloadManager.downloaderStart()
+        val active = networkCheck && downloadManager.downloaderStart()
 
         if (!active) {
-            return Result.failure()
+            return if (networkCheck) Result.success() else Result.retry()
         }
 
         setForegroundSafely()
 
-        coroutineScope {
-            combineTransform(
-                applicationContext.networkStateFlow(),
-                downloadPreferences.downloadOnlyOverWifi.changes(),
-                transform = { a, b -> emit(checkNetworkState(a, b)) },
-            )
-                .onEach { networkCheck = it }
-                .launchIn(this)
-        }
+        // KMK -->
+        val networkAllowed = MutableStateFlow(networkCheck)
+        val networkWasInterrupted = MutableStateFlow(false)
+        return coroutineScope {
+            val networkMonitor = launch {
+                combine(
+                    applicationContext.networkStateFlow(),
+                    downloadPreferences.downloadOnlyOverWifi.changes(),
+                ) { state, requireWifi ->
+                    checkNetworkState(state, requireWifi)
+                }.collect { allowed ->
+                    if (!allowed) networkWasInterrupted.value = true
+                    networkAllowed.value = allowed
+                }
+            }
 
-        // Keep the worker running when needed
-        while (active) {
-            active = !isStopped && downloadManager.isRunning && networkCheck
-        }
+            try {
+                // Poll at a low frequency so a long queue cannot busy-spin a CPU core.
+                while (shouldKeepDownloadWorker(isStopped, downloadManager.isRunning, networkAllowed.value)) {
+                    delay(WORKER_POLL_INTERVAL_MILLIS)
+                }
 
-        return Result.success()
+                if (networkWasInterrupted.value || !networkAllowed.value) Result.retry() else Result.success()
+            } finally {
+                networkMonitor.cancel()
+            }
+        }
+        // KMK <--
     }
 
     private fun checkNetworkState(state: NetworkState, requireWifi: Boolean): Boolean {
@@ -110,6 +127,7 @@ class DownloadJob(private val context: Context, workerParams: WorkerParameters) 
 
         fun start(context: Context) {
             val request = OneTimeWorkRequestBuilder<DownloadJob>()
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                 .addTag(TAG)
                 .build()
             WorkManager.getInstance(context)
@@ -136,3 +154,10 @@ class DownloadJob(private val context: Context, workerParams: WorkerParameters) 
         }
     }
 }
+
+// KMK -->
+internal fun shouldKeepDownloadWorker(isStopped: Boolean, downloaderRunning: Boolean, networkAllowed: Boolean): Boolean =
+    !isStopped && downloaderRunning && networkAllowed
+
+private const val WORKER_POLL_INTERVAL_MILLIS = 250L
+// KMK <--

@@ -31,6 +31,18 @@ class ForkConfigurationTest(unittest.TestCase):
         self.assertEqual(len(set(foregrounds)), 1)
         self.assertTrue(foregrounds[0].startswith("M58.71,79.32"))
 
+    def test_launcher_aliases_keep_the_mekuri_mark_as_default(self):
+        manifest = ET.parse(ROOT / "app/src/main/AndroidManifest.xml").getroot()
+        android = "{http://schemas.android.com/apk/res/android}"
+        aliases = {alias.get(f"{android}name"): alias for alias in manifest.iter("activity-alias")}
+        default = aliases[".ui.main.MainActivityDefaultIcon"]
+        manga_art = aliases[".ui.main.MainActivityMangaIcon"]
+
+        self.assertEqual(default.get(f"{android}enabled"), "true")
+        self.assertEqual(default.get(f"{android}icon"), "@mipmap/ic_launcher")
+        self.assertEqual(manga_art.get(f"{android}enabled"), "false")
+        self.assertEqual(manga_art.get(f"{android}icon"), "@mipmap/komikku")
+
     def test_vector_variants_share_the_new_mark_and_keep_colors(self):
         ns = "{http://schemas.android.com/apk/res/android}"
         files = [

@@ -343,7 +343,9 @@ internal fun ThemeColorPickerWidget(
 @Composable
 fun ThemeColorPickerWidgetPreview() {
     ThemeColorPickerWidget(
-        initialColor = Color(0xFFDF0090),
+        // KMK -->
+        initialColor = Color(0xFFE5E5E5),
+        // KMK <--
         controller = ColorPickerController(),
         onItemClick = { _, _ -> },
     )

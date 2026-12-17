@@ -235,6 +235,9 @@ class MainActivity : BaseActivity() {
 
         setComposeContent {
             val context = LocalContext.current
+            // KMK -->
+            var showStartupAnimation by rememberSaveable { mutableStateOf(isLaunch) }
+            // KMK <--
 
             var incognito by remember { mutableStateOf(getIncognitoState.await(null)) }
             val downloadOnly by preferences.downloadedOnly.collectAsState()
@@ -377,6 +380,12 @@ class MainActivity : BaseActivity() {
                                     .background(MaterialTheme.colorScheme.surfaceContainer),
                             )
                         }
+
+                        // KMK -->
+                        if (showStartupAnimation) {
+                            MekuriStartupAnimation(onFinished = { showStartupAnimation = false })
+                        }
+                        // KMK <--
                     }
                 }
 

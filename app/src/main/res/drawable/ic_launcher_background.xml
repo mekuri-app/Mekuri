@@ -3,7 +3,9 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- KMK -> -->
     <path
-        android:fillColor="#263A75"
+        android:fillColor="#121212"
         android:pathData="M0,0h108v108h-108z" />
+    <!-- KMK <- -->
 </vector>
