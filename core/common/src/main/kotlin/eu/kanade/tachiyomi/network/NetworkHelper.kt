@@ -212,7 +212,7 @@ import kotlin.random.Random
         ): OkHttpClient.Builder = this
             .addInterceptor(MangaDexUserAgentInterceptor())
             .addInterceptor(UserAgentInterceptor(defaultUserAgentProvider))
-            // KMK <--
+        // KMK <--
     }
 }
 
