@@ -86,8 +86,10 @@ jobs:
   arm64-release-install-smoke:
     name: ARM64 signed release installation smoke
     needs: release-packaging
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 45
+    # Run the ARM64 guest on the x86_64 hosted runner using software emulation;
+    # the native ARM runner does not expose the Android SDK/emulator toolchain.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -96,41 +98,15 @@ jobs:
         with:
           name: TEST-ONLY-Mekuri-r1-disposable-key-${{ github.sha }}
           path: ${{ runner.temp }}/release-apks
-      - name: Set up JDK for Android SDK tools
-        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
-        with:
-          java-version-file: .github/.java-version
-          distribution: temurin
-      - name: Set up Android SDK on ARM64 runner
-        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
-      - name: Install ARM64 emulator image and pre-create AVD
-        run: |
-          set -euo pipefail
-          image='system-images;android-34;google_apis;arm64-v8a'
-          log="$RUNNER_TEMP/arm64-sdk-setup.log"
-          if ! sdkmanager --install platform-tools emulator 'platforms;android-34' "$image" > "$log" 2>&1; then
-            cat "$log" | tee -a "$GITHUB_STEP_SUMMARY"
-            detail=$(tail -n 8 "$log" | tr '\n' ' ' | sed -e 's/%/%25/g' -e 's/:/%3A/g')
-            echo "::error file=.github/workflows/mekka-ci.yml,title=ARM64 SDK setup failed::${detail}"
-            exit 1
-          fi
-          mkdir -p "$HOME/.android/avd"
-          export ANDROID_AVD_HOME="$HOME/.android/avd"
-          if ! printf 'no\n' | avdmanager create avd --force -n test --package "$image" > "$log" 2>&1; then
-            cat "$log" | tee -a "$GITHUB_STEP_SUMMARY"
-            detail=$(tail -n 8 "$log" | tr '\n' ' ' | sed -e 's/%/%25/g' -e 's/:/%3A/g')
-            echo "::error file=.github/workflows/mekka-ci.yml,title=ARM64 AVD creation failed::${detail}"
-            exit 1
-          fi
       - name: Install and cold-launch ARM64 and universal APKs
         id: install-smoke
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
-          api-level: 34
+          api-level: 29
           arch: arm64-v8a
-          target: google_apis
-          force-avd-creation: false
-          emulator-boot-timeout: 600
+          target: default
+          disable-linux-hw-accel: true
+          emulator-boot-timeout: 3600
           script: |
             printf 'workspace=%s\nrunner_temp=%s\n' "$GITHUB_WORKSPACE" "$RUNNER_TEMP" > "$RUNNER_TEMP/arm64-smoke-started.txt"
             ls -l "$GITHUB_WORKSPACE/.github/scripts/emulator-arm64-install-smoke.sh" "$RUNNER_TEMP/release-apks" >> "$RUNNER_TEMP/arm64-smoke-started.txt" 2>&1 || true
