@@ -86,10 +86,8 @@ jobs:
   arm64-release-install-smoke:
     name: ARM64 signed release installation smoke
     needs: release-packaging
-    # The Android emulator executable is hosted for x86_64 Linux; use its
-    # software-emulated ARM64 system image to exercise ARM64 APKs.
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -104,8 +102,7 @@ jobs:
           api-level: 34
           arch: arm64-v8a
           target: google_apis
-          disable-linux-hw-accel: true
-          emulator-boot-timeout: 900
+          emulator-boot-timeout: 600
           script: .github/scripts/emulator-arm64-install-smoke.sh "${{ runner.temp }}/release-apks"
 
   startup-smoke:
