@@ -16,7 +16,6 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.i18n.MR
 import uy.kohesive.injekt.injectLazy
-import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicIntegerArray
 import tachiyomi.domain.track.model.Track as DomainTrack
 
@@ -104,7 +103,7 @@ class Kavita(id: Long) : BaseTracker(id, "Kavita"), EnhancedTracker {
 
     // KMK -->
     override fun getAcceptedSources() = KAVITA_IDS
-    // KMK <--
+        // KMK <--
 
     override suspend fun match(manga: Manga): TrackSearch? =
         try {
@@ -131,20 +130,12 @@ class Kavita(id: Long) : BaseTracker(id, "Kavita"), EnhancedTracker {
      */
     fun loadOAuth(apiUrl: String? = null) {
         val oauth = synchronized(this) { authentications ?: OAuth().also { authentications = it } }
-        // KMK <--
-        for (id in 1..3) {
-            val authentication = oauth.authentications[id - 1]
-            val sourceId by lazy {
-                val key = "kavita_$id/all/1" // Hardcoded versionID to 1
-                val bytes = MessageDigest.getInstance("MD5").digest(key.toByteArray())
-                (0..7).map { bytes[it].toLong() and 0xff shl 8 * (7 - it) }
-                    .reduce(Long::or) and Long.MAX_VALUE
-            }
-            // KMK -->
+        // KAVITA_IDS is ordered like the Kavita instances (1 to 3), which authentications is indexed by.
+        for ((index, sourceId) in KAVITA_IDS.withIndex()) {
+            val authentication = oauth.authentications[index]
             // The source is missing when the extension isn't installed or sources haven't loaded yet
             val source = sourceManager.get(sourceId) as? ConfigurableSource ?: continue
             val preferences = source.sourcePreferences()
-            // KMK <--
 
             val prefApiUrl = preferences.getString("APIURL", "")
             val prefApiKey = preferences.getString("APIKEY", "")
@@ -152,31 +143,27 @@ class Kavita(id: Long) : BaseTracker(id, "Kavita"), EnhancedTracker {
                 // Source not configured. Skip
                 continue
             }
-            // KMK -->
             // Another server's failure must not hold up or abort a request to this one
             if (apiUrl != null && prefApiUrl != apiUrl) continue
-            // KMK <--
 
-            // KMK -->
-            val attemptsBefore = tokenAttempts[id - 1]
-            val token = synchronized(tokenLocks[id - 1]) {
+            val attemptsBefore = tokenAttempts[index]
+            val token = synchronized(tokenLocks[index]) {
                 val fetched = oauth.getToken(prefApiUrl)
                 when {
                     // A request that waited here finds the token the one before it fetched
                     !fetched.isNullOrEmpty() -> fetched
                     // Another request tried while this one waited and got no token (e.g. timed out): don't try again
                     // right away, or every waiting request would wait for its own attempt in turn
-                    tokenAttempts[id - 1] != attemptsBefore -> null
+                    tokenAttempts[index] != attemptsBefore -> null
                     else -> try {
                         api.getNewToken(apiUrl = prefApiUrl, apiKey = prefApiKey)?.also { newToken ->
                             if (newToken.isNotEmpty()) authentication.set(prefApiUrl, newToken)
                         }
                     } finally {
-                        tokenAttempts.incrementAndGet(id - 1)
+                        tokenAttempts.incrementAndGet(index)
                     }
                 }
             }
-            // KMK <--
             if (token.isNullOrEmpty()) {
                 // Source is not accessible. Skip
                 continue
@@ -184,8 +171,9 @@ class Kavita(id: Long) : BaseTracker(id, "Kavita"), EnhancedTracker {
         }
         authentications = oauth
     }
+    // KMK <--
 
     // KMK -->
     override fun hasNotStartedReading(status: Long): Boolean = status == UNREAD
-    // KMK <--
+        // KMK <--
 }

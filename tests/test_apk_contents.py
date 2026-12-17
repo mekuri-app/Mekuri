@@ -24,18 +24,18 @@ class ApkContentsTest(unittest.TestCase):
     def test_expected_abis_pass(self):
         with tempfile.TemporaryDirectory() as directory:
             for variant, abis in checker.EXPECTED.items():
-                create(Path(directory) / f"Mekka-{variant}-r1.apk", abis)
+                create(Path(directory) / f"Mekuri-{variant}-r1.apk", abis)
             checker.verify("r1", directory)
 
     def test_wrong_abi_fails(self):
         with tempfile.TemporaryDirectory() as directory:
-            create(Path(directory) / "Mekka-arm64-v8a-r1.apk", {"x86"})
+            create(Path(directory) / "Mekuri-arm64-v8a-r1.apk", {"x86"})
             with self.assertRaisesRegex(ValueError, "expected"):
                 checker.verify("r1", directory)
 
     def test_missing_manifest_fails(self):
         with tempfile.TemporaryDirectory() as directory:
-            create(Path(directory) / "Mekka-arm64-v8a-r1.apk", {"arm64-v8a"}, manifest=False)
+            create(Path(directory) / "Mekuri-arm64-v8a-r1.apk", {"arm64-v8a"}, manifest=False)
             with self.assertRaisesRegex(ValueError, "manifest"):
                 checker.verify("r1", directory)
 

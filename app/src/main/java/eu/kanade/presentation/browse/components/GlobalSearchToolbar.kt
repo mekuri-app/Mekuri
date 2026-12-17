@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -52,6 +53,7 @@ fun GlobalSearchToolbar(
     toggleSelectionMode: () -> Unit,
     isRunning: Boolean,
     hasPinnedSources: Boolean,
+    onOpenTrackerSearch: (() -> Unit)? = null,
     // KMK <--
 ) {
     Column(modifier = Modifier.background(MaterialTheme.colorScheme.surface)) {
@@ -66,9 +68,18 @@ fun GlobalSearchToolbar(
                 // KMK -->
                 actions = {
                     AppBarActions(
-                        actions = persistentListOf(
-                            bulkSelectionButton(isRunning, toggleSelectionMode),
-                        ),
+                        actions = if (onOpenTrackerSearch == null) {
+                            persistentListOf(bulkSelectionButton(isRunning, toggleSelectionMode))
+                        } else {
+                            persistentListOf(
+                                bulkSelectionButton(isRunning, toggleSelectionMode),
+                                eu.kanade.presentation.components.AppBar.Action(
+                                    title = stringResource(tachiyomi.i18n.kmk.KMR.strings.tracker_catalogue_search),
+                                    icon = Icons.Outlined.Search,
+                                    onClick = onOpenTrackerSearch,
+                                ),
+                            )
+                        },
                     )
                 },
                 // KMK <--

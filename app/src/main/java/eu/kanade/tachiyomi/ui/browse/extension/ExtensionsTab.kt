@@ -65,6 +65,10 @@ fun extensionsTab(
                 title = stringResource(MR.strings.extensionStores),
                 onClick = { navigator.push(ExtensionStoresScreen()) },
             ),
+            AppBar.OverflowAction(
+                title = stringResource(KMR.strings.action_sort_extensions),
+                onClick = { navigator.push(eu.kanade.presentation.browse.ExtensionOrderScreen()) },
+            ),
         ),
         content = { contentPadding, _ ->
             BackHandler(enabled = state.searchQuery != null) {

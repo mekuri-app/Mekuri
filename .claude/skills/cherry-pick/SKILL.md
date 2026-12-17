@@ -4,7 +4,7 @@ description: Cherry-pick one or more upstream commits (mihon/main or tachiyomiSY
 argument-hint: "<upstream commit hash> [<more hashes>...] [quick] [on device] [fixes: as suggested|fold|separate|uncommitted]"
 ---
 
-> Mekka fork note: this is Komikku's inherited upstream-sync procedure and configuration. Review and adapt its target branch, remotes, and log before using it in Mekka; do not push to upstream repositories.
+> Mekuri fork note: this is Komikku's inherited upstream-sync procedure and configuration. Review and adapt its target branch, remotes, and log before using it in Mekuri; do not push to upstream repositories.
 
 # Cherry-pick an upstream commit
 

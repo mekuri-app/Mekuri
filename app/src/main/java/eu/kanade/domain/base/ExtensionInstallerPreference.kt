@@ -5,6 +5,9 @@ import eu.kanade.domain.base.BasePreferences.ExtensionInstaller
 import eu.kanade.tachiyomi.util.system.hasMiuiPackageInstaller
 import eu.kanade.tachiyomi.util.system.isShizukuInstalled
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.getEnum
@@ -15,6 +18,7 @@ class ExtensionInstallerPreference(
 ) : Preference<ExtensionInstaller> {
 
     private val basePref = preferenceStore.getEnum(key(), defaultValue())
+    private val sandboxExtensions = preferenceStore.getBoolean("sandbox_extensions", true)
 
     override fun key() = "extension_installer"
 
@@ -46,6 +50,7 @@ class ExtensionInstallerPreference(
     }
 
     override fun get(): ExtensionInstaller {
+        if (sandboxExtensions.get()) return ExtensionInstaller.PRIVATE
         val value = basePref.get()
         val checkedValue = check(value)
         if (value != checkedValue) {
@@ -62,7 +67,9 @@ class ExtensionInstallerPreference(
 
     override fun delete() = basePref.delete()
 
-    override fun changes() = basePref.changes()
+    override fun changes() = combine(basePref.changes(), sandboxExtensions.changes()) { value, sandbox ->
+        if (sandbox) ExtensionInstaller.PRIVATE else check(value)
+    }
 
-    override fun stateIn(scope: CoroutineScope) = basePref.stateIn(scope)
+    override fun stateIn(scope: CoroutineScope) = changes().stateIn(scope, SharingStarted.Eagerly, get())
 }

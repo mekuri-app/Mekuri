@@ -1,4 +1,4 @@
-name: Mekka Android CI
+name: Mekuri Android CI
 
 on:
   push:
@@ -43,7 +43,7 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Mekka-debug-${{ github.sha }}
+          name: Mekuri-debug-${{ github.sha }}
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
@@ -68,7 +68,7 @@ jobs:
       - name: Sign and verify with a disposable test key
         run: |
           umask 077
-          keytool -genkeypair -keystore "$RUNNER_TEMP/test-only.jks" -storetype PKCS12 -storepass temporary-test-password -keypass temporary-test-password -alias test-only -keyalg RSA -keysize 2048 -validity 1 -dname 'CN=Mekka CI Test Only'
+          keytool -genkeypair -keystore "$RUNNER_TEMP/test-only.jks" -storetype PKCS12 -storepass temporary-test-password -keypass temporary-test-password -alias test-only -keyalg RSA -keysize 2048 -validity 1 -dname 'CN=Mekuri CI Test Only'
           export MEKKA_KEYSTORE_BASE64="$(base64 -w0 "$RUNNER_TEMP/test-only.jks")"
           export MEKKA_KEYSTORE_PASSWORD=temporary-test-password
           export MEKKA_KEY_ALIAS=test-only
@@ -78,7 +78,7 @@ jobs:
       - name: Upload test-only APKs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: TEST-ONLY-Mekka-r1-disposable-key-${{ github.sha }}
+          name: TEST-ONLY-Mekuri-r1-disposable-key-${{ github.sha }}
           path: ${{ runner.temp }}/test-only-apks/*.apk
           if-no-files-found: error
           retention-days: 7
@@ -94,7 +94,7 @@ jobs:
       - name: Download verified debug APKs
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
-          name: Mekka-debug-${{ github.sha }}
+          name: Mekuri-debug-${{ github.sha }}
           path: app/build/outputs/apk/debug
       - name: Enable hardware acceleration
         run: |

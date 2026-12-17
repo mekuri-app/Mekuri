@@ -1,9 +1,28 @@
-# Mekka Changelog
+# Mekuri Changelog
 
-Mekka's release notes use Komikku's New / Improve / Fix format. For the imported
+Mekuri's release notes use Komikku's New / Improve / Fix format. For the imported
 upstream history, see [Komikku's changelog](.github/UPSTREAM_CHANGELOG.md).
 
-## [r2] - Unreleased
+## [r4] - 2026-12-16
+
+### New
+- Add a sandboxed extension-install option that installs extensions privately without requesting Android package-install permission.
+- Allow users to reorder installed extensions and apply that preference to extension search results.
+- Add cross-service tracker search from global search for logged-in, supported tracking services.
+
+### Improve
+- Rebrand the app label, project metadata, documentation, workflows, and preview APK filenames to Mekuri.
+
+## [r3] - 2026-12-16
+
+### Fix
+- Cancel a resumed app update download when WorkManager stops its worker, so a replaced or cancelled download no longer keeps writing to the update APK.
+- Overwrite a partial update APK from the start when a server ignores the `Range` header instead of appending the whole file after the earlier bytes.
+- Match Kavita and Suwayomi trackers to their sources with the shared source IDs, so the IDs they accept and the ones they read preferences from can't drift apart.
+- Stop keeping a Cloudflare host lock for every host the app contacts, creating one only for hosts that return a challenge.
+- Drop a delegated source's IDs when its extension is uninstalled, instead of keeping them until the app restarts.
+
+## [r2] - 2026-12-11
 
 ### Improve
 - Reduce the maximum splash-screen wait so a loading screen can appear sooner.
@@ -17,10 +36,10 @@ upstream history, see [Komikku's changelog](.github/UPSTREAM_CHANGELOG.md).
 
 ### New
 - Import Komikku's reader, library, sources, translations, and upstream history.
-- Introduce Mekka's own app identity, launcher, and release builds for arm64 and universal devices.
+- Introduce Mekuri's own app identity, launcher, and release builds for arm64 and universal devices.
 
 ### Improve
-- Add Android CI, release signing verification, and independent Mekka release notes.
+- Add Android CI, release signing verification, and independent Mekuri release notes.
 - Preserve Komikku's original documentation, attribution, and automation for reference.
 
 ### Fix

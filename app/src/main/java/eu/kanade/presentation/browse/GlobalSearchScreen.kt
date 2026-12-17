@@ -40,6 +40,7 @@ fun GlobalSearchScreen(
     // KMK -->
     bulkFavoriteScreenModel: BulkFavoriteScreenModel,
     hasPinnedSources: Boolean,
+    onOpenTrackerSearch: () -> Unit,
     // KMK <--
 ) {
     // KMK -->
@@ -87,6 +88,7 @@ fun GlobalSearchScreen(
                     toggleSelectionMode = bulkFavoriteScreenModel::toggleSelectionMode,
                     isRunning = bulkFavoriteState.isRunning,
                     hasPinnedSources = hasPinnedSources,
+                    onOpenTrackerSearch = onOpenTrackerSearch,
                     // KMK <--
                 )
             }

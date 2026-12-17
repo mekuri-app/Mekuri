@@ -6,6 +6,10 @@ import eu.kanade.tachiyomi.network.interceptor.MangaDexUserAgentInterceptor
 import eu.kanade.tachiyomi.network.interceptor.UncaughtExceptionInterceptor
 import eu.kanade.tachiyomi.network.interceptor.UserAgentInterceptor
 import exh.log.EHLogLevel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import logcat.LogPriority
 import okhttp3.Cache
 import okhttp3.Headers
@@ -106,20 +110,22 @@ import kotlin.random.Random
     /**
      * Allow to download a big file with retry & resume capability because
      * normally it would get a Timeout exception.
+     *
+     * Suspends and cancels its call when the coroutine is cancelled, so a worker that WorkManager
+     * cancels stops writing to [outputFile] instead of continuing beside its replacement.
      */
-    fun downloadFileWithResume(url: String, outputFile: File, progressListener: ProgressListener) {
+    suspend fun downloadFileWithResume(url: String, outputFile: File, progressListener: ProgressListener) {
         val client = clientWithTimeOut(
             callTimeout = 120,
         )
 
-        var downloadedBytes: Long
-
         var attempt = 0
 
         while (attempt < MAX_RETRY) {
+            currentCoroutineContext().ensureActive()
             try {
                 // Check how much has already been downloaded
-                downloadedBytes = outputFile.length()
+                val downloadedBytes = outputFile.length()
                 // Set up request with Range header to resume from the last byte
                 val request = GET(
                     url = url,
@@ -129,24 +135,33 @@ import kotlin.random.Random
                 )
 
                 var failed = false
-                client.newCachelessCallWithProgress(request, progressListener).execute().use { response ->
-                    if (response.isSuccessful || response.code == 206) { // 206 indicates partial content
-                        saveResponseToFile(response, outputFile, downloadedBytes)
+                val call = client.newCachelessCallWithProgress(request, progressListener)
+                // Cancel the call with the coroutine, so a cancellation during the write ends the stream too
+                val cancellation = currentCoroutineContext().job.invokeOnCompletion { cause ->
+                    if (cause != null) call.cancel()
+                }
+                try {
+                    call.await().use { response ->
                         if (response.isSuccessful) {
+                            saveResponseToFile(response, outputFile, downloadedBytes)
                             return
+                        } else {
+                            attempt++
+                            logcat(LogPriority.ERROR) { "Unexpected response code: ${response.code}. Retrying..." }
+                            if (response.code == 416) {
+                                // 416: Range Not Satisfiable
+                                outputFile.delete()
+                            }
+                            failed = true
                         }
-                    } else {
-                        attempt++
-                        logcat(LogPriority.ERROR) { "Unexpected response code: ${response.code}. Retrying..." }
-                        if (response.code == 416) {
-                            // 416: Range Not Satisfiable
-                            outputFile.delete()
-                        }
-                        failed = true
                     }
+                } finally {
+                    cancellation.dispose()
                 }
                 if (failed) exponentialBackoff(attempt - 1)
             } catch (e: IOException) {
+                // Cancelling the coroutine cancels the call, whose IOException ends the download here
+                currentCoroutineContext().ensureActive()
                 logcat(LogPriority.ERROR) { "Download interrupted: ${e.message}. Retrying..." }
                 // Wait or handle as needed before retrying
                 attempt++
@@ -156,27 +171,10 @@ import kotlin.random.Random
         throw IOException("Max retry attempts reached.")
     }
 
-    // Helper function to save data incrementally
-    private fun saveResponseToFile(response: Response, outputFile: File, startPosition: Long) {
-        val body = response.body
-
-        // Use RandomAccessFile to write from specific position
-        RandomAccessFile(outputFile, "rw").use { file ->
-            file.seek(startPosition)
-            body.byteStream().use { input ->
-                val buffer = ByteArray(8 * 1024)
-                var bytesRead: Int
-                while (input.read(buffer).also { bytesRead = it } != -1) {
-                    file.write(buffer, 0, bytesRead)
-                }
-            }
-        }
-    }
-
     // Increment attempt and apply exponential backoff
-    private fun exponentialBackoff(attempt: Int) {
+    private suspend fun exponentialBackoff(attempt: Int) {
         val backoffDelay = calculateExponentialBackoff(attempt)
-        Thread.sleep(backoffDelay)
+        delay(backoffDelay)
     }
 
     // Helper function to calculate exponential backoff with jitter
@@ -192,9 +190,9 @@ import kotlin.random.Random
     /**
      * @deprecated Since extension-lib 1.5
      */
+    /* SY --> */
     @Deprecated("The regular client handles Cloudflare by default", ReplaceWith("client"))
     @Suppress("UNUSED")
-    /* SY --> */
     open /* SY <-- */val cloudflareClient: OkHttpClient
         get() = client
 
@@ -214,6 +212,35 @@ import kotlin.random.Random
         ): OkHttpClient.Builder = this
             .addInterceptor(MangaDexUserAgentInterceptor())
             .addInterceptor(UserAgentInterceptor(defaultUserAgentProvider))
-        // KMK <--
+            // KMK <--
     }
 }
+
+// KMK -->
+/**
+ * Writes [response] to [outputFile] from the offset a resume left off at.
+ *
+ * A 206 answers the Range of the partial file, so its bytes go after the [downloadedBytes] already there.
+ * Any other successful response carries the whole file: a server that ignores Range would otherwise leave
+ * the earlier bytes in front of it. The file is truncated in that case, so a shorter file can't end up
+ * with the tail of the longer one.
+ */
+internal fun saveResponseToFile(response: Response, outputFile: File, downloadedBytes: Long) {
+    val startPosition = if (response.code == 206) downloadedBytes else 0L
+
+    // Use RandomAccessFile to write from specific position
+    RandomAccessFile(outputFile, "rw").use { file ->
+        if (startPosition == 0L) {
+            file.setLength(0)
+        }
+        file.seek(startPosition)
+        response.body.byteStream().use { input ->
+            val buffer = ByteArray(8 * 1024)
+            var bytesRead: Int
+            while (input.read(buffer).also { bytesRead = it } != -1) {
+                file.write(buffer, 0, bytesRead)
+            }
+        }
+    }
+}
+// KMK <--
