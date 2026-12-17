@@ -104,7 +104,10 @@ jobs:
           arch: arm64-v8a
           target: google_apis
           emulator-boot-timeout: 600
-          script: bash "$GITHUB_WORKSPACE/.github/scripts/emulator-arm64-install-smoke.sh" "$RUNNER_TEMP/release-apks"
+          script: |
+            printf 'workspace=%s\nrunner_temp=%s\n' "$GITHUB_WORKSPACE" "$RUNNER_TEMP" > "$RUNNER_TEMP/arm64-smoke-started.txt"
+            ls -l "$GITHUB_WORKSPACE/.github/scripts/emulator-arm64-install-smoke.sh" "$RUNNER_TEMP/release-apks" >> "$RUNNER_TEMP/arm64-smoke-started.txt" 2>&1 || true
+            bash "$GITHUB_WORKSPACE/.github/scripts/emulator-arm64-install-smoke.sh" "$RUNNER_TEMP/release-apks"
       - name: Surface ARM64 smoke failure details
         if: failure() && steps.install-smoke.outcome == 'failure'
         run: |
@@ -114,8 +117,15 @@ jobs:
             detail=$(tr '\n' ' ' < "$report")
             echo "::error file=.github/workflows/mekka-ci.yml,title=ARM64 smoke diagnostic::${detail}"
           else
-            echo "No in-script diagnostics were produced; failure occurred while setting up or booting the emulator." | tee -a "$GITHUB_STEP_SUMMARY"
-            echo "::error file=.github/workflows/mekka-ci.yml,title=ARM64 smoke diagnostic::Failure occurred before smoke script diagnostics."
+            marker="$RUNNER_TEMP/arm64-smoke-started.txt"
+            if [[ -f $marker ]]; then
+              cat "$marker" | tee -a "$GITHUB_STEP_SUMMARY"
+              detail=$(tr '\n' ' ' < "$marker")
+              echo "::error file=.github/workflows/mekka-ci.yml,title=ARM64 smoke invocation diagnostic::${detail}"
+            else
+              echo "Emulator action failed before invoking the supplied smoke command." | tee -a "$GITHUB_STEP_SUMMARY"
+              echo "::error file=.github/workflows/mekka-ci.yml,title=ARM64 smoke diagnostic::Emulator action failed before invoking the supplied smoke command."
+            fi
           fi
 
   startup-smoke:
