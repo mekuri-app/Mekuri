@@ -254,7 +254,7 @@ class AndroidSourceManager(
         .mapNotNull { enhancedHttpSource ->
             enhancedHttpSource.enhancedSource as? DelegatedHttpSource
         }
-        // SY <--
+    // SY <--
 
     // KMK -->
     override suspend fun getMergedSources(mangaId: Long): List<Source> {
