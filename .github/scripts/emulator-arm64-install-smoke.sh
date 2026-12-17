@@ -7,6 +7,7 @@ stage='querying emulator ABI'
 abis='unknown'
 report_failure() {
     status=$?
+    printf 'Stage: %s\nExit: %s\nABI list: %s\n' "$stage" "$status" "$abis" > "${RUNNER_TEMP:-/tmp}/arm64-smoke-failure.txt"
     echo "::error title=ARM64 release smoke failure::${stage} failed (exit ${status}); ABI list: ${abis}" >&2
     adb devices -l >&2 || true
     adb logcat -d -t 500 >&2 || true

@@ -97,6 +97,7 @@ jobs:
           name: TEST-ONLY-Mekuri-r1-disposable-key-${{ github.sha }}
           path: ${{ runner.temp }}/release-apks
       - name: Install and cold-launch ARM64 and universal APKs
+        id: install-smoke
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 34
@@ -104,6 +105,18 @@ jobs:
           target: google_apis
           emulator-boot-timeout: 600
           script: .github/scripts/emulator-arm64-install-smoke.sh "${{ runner.temp }}/release-apks"
+      - name: Surface ARM64 smoke failure details
+        if: failure() && steps.install-smoke.outcome == 'failure'
+        run: |
+          report="$RUNNER_TEMP/arm64-smoke-failure.txt"
+          if [[ -f $report ]]; then
+            cat "$report" | tee -a "$GITHUB_STEP_SUMMARY"
+            detail=$(tr '\n' ' ' < "$report")
+            echo "::error file=.github/workflows/mekka-ci.yml,title=ARM64 smoke diagnostic::${detail}"
+          else
+            echo "No in-script diagnostics were produced; failure occurred while setting up or booting the emulator." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "::error file=.github/workflows/mekka-ci.yml,title=ARM64 smoke diagnostic::Failure occurred before smoke script diagnostics."
+          fi
 
   startup-smoke:
     name: Android 14 startup smoke
