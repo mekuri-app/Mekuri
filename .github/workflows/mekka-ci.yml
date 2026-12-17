@@ -96,6 +96,11 @@ jobs:
         with:
           name: TEST-ONLY-Mekuri-r1-disposable-key-${{ github.sha }}
           path: ${{ runner.temp }}/release-apks
+      - name: Set up JDK for Android SDK tools
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
       - name: Set up Android SDK on ARM64 runner
         uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
       - name: Install ARM64 emulator image and pre-create AVD
