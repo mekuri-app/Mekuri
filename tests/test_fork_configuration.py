@@ -172,6 +172,10 @@ class ForkConfigurationTest(unittest.TestCase):
         page_loader = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/reader/loader/DownloadPageLoader.kt")
         self.assertIn("downloaded_page_unavailable", page_loader)
         self.assertNotIn("openInputStream(page.uri ?: Uri.EMPTY)!!", page_loader)
+        manager = self.text("app/src/main/java/eu/kanade/tachiyomi/data/download/DownloadManager.kt")
+        self.assertNotIn("runBlocking", manager)
+        self.assertIn("downloader.startDownloadNow(chapterId, ::startDownloads)", manager)
+        self.assertIn("startNowMutex.withLock", downloader)
         store = self.text("app/src/main/java/eu/kanade/tachiyomi/data/download/DownloadStore.kt")
         restore = store.split("fun restore(): List<Download>", 1)[1].split("/**\n     * Converts", 1)[0]
         self.assertIn("survive this restore attempt", restore)

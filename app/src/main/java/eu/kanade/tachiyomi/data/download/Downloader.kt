@@ -42,6 +42,8 @@ import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.supervisorScope
 import logcat.LogPriority
 import mihon.core.archive.CbzCrypto
@@ -108,6 +110,7 @@ class Downloader(
     private val notifier by lazy { DownloadNotifier(context) }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val startNowMutex = Mutex()
     private var downloaderJob: Job? = null
 
     /**
@@ -152,6 +155,24 @@ class Downloader(
         launchDownloaderJob()
 
         return pending.isNotEmpty()
+    }
+
+    /**
+     * Moves a queued chapter to the front and starts it without blocking the caller on database I/O.
+     */
+    fun startDownloadNow(chapterId: Long, startDownloads: () -> Unit) {
+        scope.launchIO {
+            startNowMutex.withLock {
+                val existingDownload = queueState.value.find { it.chapter.id == chapterId }
+                val download = existingDownload ?: Download.fromChapterId(chapterId) ?: return@withLock
+                val reorderedQueue = queueState.value.toMutableList().apply {
+                    existingDownload?.let { remove(it) }
+                    add(0, download)
+                }
+                updateQueue(reorderedQueue)
+                startDownloads()
+            }
+        }
     }
 
     /**
