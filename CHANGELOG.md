@@ -12,6 +12,7 @@ upstream history, see [Komikku's changelog](.github/UPSTREAM_CHANGELOG.md).
 ### Improve
 - Route tracker catalog search results to configured manga sources so users can open matching titles directly.
 - Isolate custom-source requests from app cookies, redirects, system proxies, and non-public DNS addresses, with bounded definitions and low request rates.
+- Bound concurrent metadata and chapter fetches triggered by bulk library additions.
 - Build and ABI-verify all five release APKs in CI, with install/cold-launch smoke checks on x86_64 and 32-bit x86 emulators.
 
 ### Fix

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sign the two Mekuri release variants. Never enable shell tracing in this script.
+# Sign and verify all five Mekuri release variants. Never enable shell tracing in this script.
 set -euo pipefail
 
 if [[ $# != 3 || ! $1 =~ ^r[1-9][0-9]*$ ]]; then

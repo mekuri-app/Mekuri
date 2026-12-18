@@ -87,6 +87,12 @@ class ForkConfigurationTest(unittest.TestCase):
         self.assertIn("import kotlinx.coroutines.delay", worker)
         self.assertIn("if (active) delay(1_000)", worker)
 
+    def test_bulk_favorite_remote_updates_are_bounded(self):
+        screen_model = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/browse/BulkFavoriteScreenModel.kt")
+        self.assertIn("remoteUpdatePermits = Semaphore(2)", screen_model)
+        self.assertEqual(screen_model.count("remoteUpdatePermits.withPermit"), 2)
+        self.assertNotIn("Should have throttle here", screen_model)
+
     def test_tracker_catalog_results_route_to_configured_manga_sources(self):
         screen = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/browse/trackersearch/TrackerCatalogSearchScreen.kt")
         self.assertIn("navigator.push(GlobalSearchScreen(match.title))", screen)
