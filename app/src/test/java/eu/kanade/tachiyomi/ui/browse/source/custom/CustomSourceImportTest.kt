@@ -46,10 +46,10 @@ class CustomSourceImportTest {
     @Test
     fun `rejects invalid imported definitions`() {
         val error = shouldThrow<IllegalArgumentException> {
-            mergeCustomSourceDefinitions(emptyList(), listOf(validConfig("Invalid").copy(baseUrl = "http://reader.example.org")))
+            mergeCustomSourceDefinitions(emptyList(), listOf(validConfig("Invalid").copy(lang = "en-US")))
         }
 
-        error.message shouldBe "Invalid: Base URL must be an HTTPS origin on a public DNS hostname, with no credentials, query, or fragment."
+        error.message shouldBe "Invalid: Language must be a two-letter lowercase code."
     }
 
     private fun validConfig(name: String) = CustomSourceConfig(
