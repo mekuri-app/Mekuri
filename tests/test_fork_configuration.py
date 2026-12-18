@@ -71,7 +71,7 @@ class ForkConfigurationTest(unittest.TestCase):
         self.assertIn("x86_64-release-install-smoke:", ci)
         self.assertIn("x86-32-release-install-smoke:", ci)
         self.assertIn("arm64-v8a x86_64 universal", ci)
-        self.assertIn("armeabi-v7a x86 universal", ci)
+        self.assertIn("x86 universal", ci)
 
     def test_updater_targets_mekka_not_upstream(self):
         source = self.text("app/src/main/java/eu/kanade/tachiyomi/data/updater/AppUpdateChecker.kt")

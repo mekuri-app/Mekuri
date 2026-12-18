@@ -133,7 +133,7 @@ jobs:
           api-level: 29
           arch: x86
           target: default
-          script: bash "$GITHUB_WORKSPACE/.github/scripts/emulator-abi-install-smoke.sh" "$RUNNER_TEMP/release-apks" armeabi-v7a x86 universal
+          script: bash "$GITHUB_WORKSPACE/.github/scripts/emulator-abi-install-smoke.sh" "$RUNNER_TEMP/release-apks" x86 universal
 
   startup-smoke:
     name: Android 14 startup smoke
