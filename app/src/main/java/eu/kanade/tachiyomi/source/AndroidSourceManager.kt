@@ -6,6 +6,8 @@ import android.content.Context
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.extension.ExtensionManager
+import eu.kanade.tachiyomi.source.custom.CustomHtmlSource
+import eu.kanade.tachiyomi.source.custom.CustomSourceConfig
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.source.online.all.EHentai
 import eu.kanade.tachiyomi.source.online.all.Lanraragi
@@ -41,6 +43,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.decodeFromString
 import kotlinx.coroutines.runBlocking
 import tachiyomi.domain.manga.interactor.GetMergedReferencesById
 import tachiyomi.domain.source.model.StubSource
@@ -75,6 +79,7 @@ class AndroidSourceManager(
     // SY -->
     private val exhPreferences: ExhPreferences by injectLazy()
     private val sourcePreferences: SourcePreferences by injectLazy()
+    private val customSourceJson = Json { ignoreUnknownKeys = true }
     // SY <--
     // KMK -->
     private val getMergedReferencesById: GetMergedReferencesById by injectLazy()
@@ -83,17 +88,21 @@ class AndroidSourceManager(
     init {
         scope.launch {
             extensionManager.installedExtensionsFlow
+                .combine(sourcePreferences.customSourceDefinitions.changes()) { extensions, customDefinitions ->
+                    extensions to customDefinitions
+                }
                 // SY -->
-                .combine(exhPreferences.enableExhentai.changes()) { extensions, enableExhentai ->
-                    extensions to enableExhentai
+                .combine(exhPreferences.enableExhentai.changes()) { (extensions, customDefinitions), enableExhentai ->
+                    Triple(extensions, customDefinitions, enableExhentai)
                 }
                 // KMK -->
                 .combine(
                     exhPreferences.isHentaiEnabled.changes(),
-                ) { (a, b), c -> Triple(a, b, c) }
+                ) { inputs, isHentaiEnabled -> inputs to isHentaiEnabled }
                 // KMK <--
                 // SY <--
-                .collectLatest { (extensions, enableExhentai/* KMK --> */, isHentaiEnabled/* KMK <-- */) ->
+                .collectLatest { (inputs, isHentaiEnabled) ->
+                    val (extensions, customDefinitions, enableExhentai) = inputs
                     val mutableMap = ConcurrentHashMap<Long, Source>(
                         mapOf(
                             LocalSource.ID to LocalSource(
@@ -146,6 +155,34 @@ class AndroidSourceManager(
                             registerStubSource(StubSource.from(it))
                         }
                     }
+
+                    val customSources = runCatching {
+                        customSourceJson.decodeFromString<List<CustomSourceConfig>>(customDefinitions)
+                    }.getOrElse { error ->
+                        this@AndroidSourceManager.xLogE("Unable to parse custom source definitions", error)
+                        emptyList()
+                    }
+                    customSources.forEach { definition ->
+                        val validationErrors = definition.validate()
+                        if (validationErrors.isNotEmpty()) {
+                            this@AndroidSourceManager.xLogE(
+                                "Ignoring invalid custom source '${definition.name}'",
+                                IllegalArgumentException(validationErrors.joinToString()),
+                            )
+                            return@forEach
+                        }
+                        val source = CustomHtmlSource(definition)
+                        if (mutableMap.containsKey(source.id)) {
+                            this@AndroidSourceManager.xLogE(
+                                "Ignoring custom source '${source.name}' because its generated ID conflicts with an installed source",
+                                IllegalArgumentException("Duplicate custom source ID ${source.id}"),
+                            )
+                            return@forEach
+                        }
+                        mutableMap[source.id] = source
+                        registerStubSource(StubSource.from(source))
+                    }
+
                     // KMK -->
                     // Rebuild the delegated sources from this extension list, so the sources of an uninstalled
                     // extension don't stay listed. Replaced in one step, so handleSourceLibrary runs once.

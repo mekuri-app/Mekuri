@@ -1,0 +1,68 @@
+package eu.kanade.tachiyomi.source.custom
+
+import io.kotest.matchers.shouldBe
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import org.junit.jupiter.api.Test
+
+class CustomSourceConfigTest {
+    @Test
+    fun `accepts a declarative same-origin source definition`() {
+        validConfig().validate() shouldBe emptyList()
+    }
+
+    @Test
+    fun `rejects insecure origins and private host forms`() {
+        val error = "Base URL must be an HTTPS origin on a public DNS hostname, with no credentials, query, or fragment."
+        validConfig(baseUrl = "http://reader.example.org").validate().contains(error) shouldBe true
+        validConfig(baseUrl = "https://127.0.0.1").validate().contains(error) shouldBe true
+        validConfig(baseUrl = "https://reader.local").validate().contains(error) shouldBe true
+    }
+
+    @Test
+    fun `rejects cross-origin templates and executable or pathological selectors`() {
+        validConfig(searchPath = "//elsewhere.example.org/search?q={query}").validate()
+            .contains("The search path must be a same-origin path template.") shouldBe true
+        validConfig(mangaListSelector = "div:has(script)").validate()
+            .contains("The manga list selector is empty or uses unsupported/unsafe syntax.") shouldBe true
+        validConfig(mangaTitleSelector = ":matches((a+)+)").validate()
+            .contains("The manga title selector is empty or uses unsupported/unsafe syntax.") shouldBe true
+    }
+
+    @Test
+    fun `requires operational catalog paths`() {
+        val errors = validConfig().copy(popularPath = "", searchPath = "").validate()
+        errors.contains("Popular path is required.") shouldBe true
+        errors.contains("Search path is required.") shouldBe true
+    }
+
+    @Test
+    fun `serializes configs for backup and transfer without executable payloads`() {
+        val original = validConfig()
+        val encoded = Json.encodeToString(original)
+
+        Json.decodeFromString<CustomSourceConfig>(encoded) shouldBe original
+        encoded.contains("javascript", ignoreCase = true) shouldBe false
+    }
+
+    private fun validConfig(
+        baseUrl: String = "https://reader.example.org",
+        searchPath: String = "/search?q={query}&page={page}",
+        mangaListSelector: String = "article.manga",
+        mangaTitleSelector: String = "h2 a",
+    ) = CustomSourceConfig(
+        name = "Example Reader",
+        lang = "en",
+        baseUrl = baseUrl,
+        popularPath = "/popular?page={page}",
+        searchPath = searchPath,
+        mangaListSelector = mangaListSelector,
+        mangaTitleSelector = mangaTitleSelector,
+        mangaUrlSelector = "h2 a",
+        mangaCoverSelector = "img.cover",
+        chapterListSelector = "ul.chapters > li",
+        chapterTitleSelector = "a",
+        chapterUrlSelector = "a",
+        pageImageSelector = "img.page",
+    )
+}

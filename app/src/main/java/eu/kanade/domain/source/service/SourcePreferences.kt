@@ -28,6 +28,9 @@ class SourcePreferences(
 
     val disabledSources: Preference<Set<String>> = preferenceStore.getStringSet("hidden_catalogues", emptySet())
 
+    /** JSON definitions for user-authored, declarative HTML sources (never executable code). */
+    val customSourceDefinitions: Preference<String> = preferenceStore.getString("custom_source_definitions", "[]")
+
     val incognitoExtensions: Preference<Set<String>> = preferenceStore.getStringSet("incognito_extensions", emptySet())
 
     val extensionOrder: Preference<Set<String>> = preferenceStore.getStringSet("extension_order", emptySet())
