@@ -1,10 +1,9 @@
 package eu.kanade.tachiyomi.data.track
 
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
+import android.util.Log
 import eu.kanade.tachiyomi.source.online.HttpSource
 import kotlinx.coroutines.CancellationException
-import logcat.LogPriority
-import tachiyomi.core.common.util.system.logcat
 
 /**
  * Search catalogs exposed by installed reading-source extensions for trackers backed by those sources.
@@ -38,7 +37,7 @@ internal suspend fun searchTrackSourceCatalogs(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                logcat(LogPriority.WARN, e) { "Tracker catalog search failed for source ${source.id}" }
+                Log.w("TrackerSourceSearch", "Catalog search failed for source ${source.id}", e)
                 emptyList()
             }
         }
