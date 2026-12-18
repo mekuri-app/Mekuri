@@ -44,8 +44,9 @@ internal class ArchivePageLoader(private val reader: ArchiveReader) : PageLoader
                 entries
                     .filter { it.isFile && ImageUtil.isImage(it.name) { reader.getInputStream(it.name)!! } }
                     .sortedWith { f1, f2 -> f1.name.compareToCaseInsensitiveNaturalOrder(f2.name) }
-                    .forEach { entry ->
-                        File(tmpDir, entry.name.substringAfterLast("/"))
+                    .forEachIndexed { index, entry ->
+                        val pageFileName = "${index.toString().padStart(6, '0')}_${entry.name.substringAfterLast("/")}"
+                        File(tmpDir, pageFileName)
                             .also { it.createNewFile() }
                             .outputStream()
                             .use { output ->

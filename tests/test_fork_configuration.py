@@ -214,6 +214,8 @@ class ForkConfigurationTest(unittest.TestCase):
         self.assertNotIn("CoroutineScope(Dispatchers.IO).async", loader)
         self.assertIn("scope.cancel()", loader)
         self.assertNotIn("imageBytes?.copyOf()", loader)
+        self.assertIn("forEachIndexed { index, entry ->", loader)
+        self.assertIn('entry.name.substringAfterLast("/")', loader)
         self.assertIn("context.externalCacheDir ?: context.cacheDir", loader)
 
     def test_bulk_favorite_remote_updates_are_bounded(self):
