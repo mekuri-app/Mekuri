@@ -189,6 +189,10 @@ class ForkConfigurationTest(unittest.TestCase):
         image_view = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/reader/viewer/ReaderPageImageView.kt")
         self.assertIn("view.animateCenter(target) ?: return", image_view)
         self.assertNotIn("animateCenter(target)!!", image_view)
+        reader = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/reader/ReaderViewModel.kt")
+        reading_mode = reader.split("fun setMangaReadingMode(readingMode: ReadingMode)", 1)[1].split("/**", 1)[0]
+        self.assertIn("viewModelScope.launchIO", reading_mode)
+        self.assertNotIn("runBlocking", reading_mode)
 
     def test_bulk_favorite_remote_updates_are_bounded(self):
         screen_model = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/browse/BulkFavoriteScreenModel.kt")
