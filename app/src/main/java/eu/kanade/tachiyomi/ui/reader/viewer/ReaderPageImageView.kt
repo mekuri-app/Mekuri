@@ -257,7 +257,8 @@ open class ReaderPageImageView @JvmOverloads constructor(
         (pageView as? SubsamplingScaleImageView)?.let { view ->
 
             val target = fn(view.center ?: return, view)
-            view.animateCenter(target)!!
+            val animation = view.animateCenter(target) ?: return
+            animation
                 .withEasing(EASE_OUT_QUAD)
                 .withDuration(250)
                 .withInterruptible(true)

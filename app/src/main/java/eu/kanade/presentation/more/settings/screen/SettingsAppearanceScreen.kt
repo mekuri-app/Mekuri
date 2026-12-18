@@ -15,15 +15,19 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import com.materialkolor.PaletteStyle
 import eu.kanade.core.preference.asState
 import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.domain.ui.model.AppIcon
 import eu.kanade.domain.ui.model.AppTheme
+import eu.kanade.domain.ui.model.SplashAppearance
 import eu.kanade.domain.ui.model.TabletUiMode
 import eu.kanade.domain.ui.model.ThemeMode
 import eu.kanade.domain.ui.model.setAppCompatDelegateThemeMode
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.screen.appearance.AppCustomThemeColorPickerScreen
 import eu.kanade.presentation.more.settings.screen.appearance.AppLanguageScreen
+import eu.kanade.presentation.more.settings.screen.appearance.SplashBackgroundColorPickerScreen
 import eu.kanade.presentation.more.settings.widget.AppThemeModePreferenceWidget
 import eu.kanade.presentation.more.settings.widget.AppThemePreferenceWidget
+import eu.kanade.tachiyomi.ui.main.AppIconManager
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableMap
@@ -74,6 +78,7 @@ object SettingsAppearanceScreen : SearchableSettings {
 
         val appThemePref = uiPreferences.appTheme
         val appTheme by appThemePref.collectAsState()
+        val splashAppearance by uiPreferences.splashAppearance.collectAsState()
 
         val amoledPref = uiPreferences.themeDarkAmoled
         val amoled by amoledPref.collectAsState()
@@ -106,6 +111,41 @@ object SettingsAppearanceScreen : SearchableSettings {
                     subtitle = stringResource(KMR.strings.custom_color_description),
                     enabled = appTheme == AppTheme.CUSTOM,
                     onClick = { navigator.push(AppCustomThemeColorPickerScreen()) },
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = uiPreferences.appIcon,
+                    entries = mapOf(
+                        AppIcon.DEFAULT to stringResource(KMR.strings.app_icon_default),
+                        AppIcon.INK to stringResource(KMR.strings.app_icon_ink),
+                        AppIcon.PAPER to stringResource(KMR.strings.app_icon_paper),
+                    ).toImmutableMap(),
+                    title = stringResource(KMR.strings.pref_app_icon),
+                    subtitle = stringResource(KMR.strings.pref_app_icon_summary),
+                    onValueChanged = {
+                        AppIconManager.apply(context, it)
+                        true
+                    },
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = uiPreferences.splashAppearance,
+                    entries = SplashAppearance.entries.associateWith {
+                        stringResource(
+                            when (it) {
+                                SplashAppearance.AUTO -> KMR.strings.pref_splash_appearance_auto
+                                SplashAppearance.DARK -> KMR.strings.pref_splash_appearance_dark
+                                SplashAppearance.LIGHT -> KMR.strings.pref_splash_appearance_light
+                                SplashAppearance.CUSTOM -> KMR.strings.pref_splash_appearance_custom
+                            },
+                        )
+                    }.toImmutableMap(),
+                    title = stringResource(KMR.strings.pref_splash_appearance),
+                    subtitle = stringResource(KMR.strings.pref_splash_appearance_summary),
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(KMR.strings.pref_splash_background_color),
+                    subtitle = stringResource(KMR.strings.pref_splash_background_color_summary),
+                    enabled = splashAppearance == SplashAppearance.CUSTOM,
+                    onClick = { navigator.push(SplashBackgroundColorPickerScreen()) },
                 ),
                 Preference.PreferenceItem.ListPreference(
                     preference = uiPreferences.customThemeStyle,

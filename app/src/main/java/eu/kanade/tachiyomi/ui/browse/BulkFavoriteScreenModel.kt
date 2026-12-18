@@ -24,6 +24,8 @@ import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import logcat.LogPriority
 import mihon.domain.source.interactor.UpdateMangaFromRemote
 import tachiyomi.core.common.preference.CheckboxState
@@ -58,6 +60,9 @@ class BulkFavoriteScreenModel(
     private val addTracks: AddTracks = Injekt.get(),
     private val updateMangaFromRemote: UpdateMangaFromRemote = Injekt.get(),
 ) : StateScreenModel<BulkFavoriteScreenModel.State>(initialState) {
+
+    /** Keep bulk additions from flooding source servers with simultaneous metadata/chapter updates. */
+    private val remoteUpdatePermits = Semaphore(2)
 
     fun backHandler() {
         toggleSelectionMode(false)
@@ -255,13 +260,14 @@ class BulkFavoriteScreenModel(
                 val fetchChaptersOnAdd = libraryPreferences.fetchChaptersOnAdd.get()
                 if (fetchMetadataOnAdd || fetchChaptersOnAdd) {
                     try {
-                        updateMangaFromRemote(
-                            source = source,
-                            manga = manga,
-                            fetchDetails = fetchMetadataOnAdd,
-                            fetchChapters = fetchChaptersOnAdd,
-                            // FIXME (KMK): Should have throttle here
-                        )
+                        remoteUpdatePermits.withPermit {
+                            updateMangaFromRemote(
+                                source = source,
+                                manga = manga,
+                                fetchDetails = fetchMetadataOnAdd,
+                                fetchChapters = fetchChaptersOnAdd,
+                            )
+                        }
                     } catch (e: Exception) {
                         logcat(LogPriority.ERROR, e)
                     }
@@ -357,13 +363,14 @@ class BulkFavoriteScreenModel(
             if (new.favorite && (fetchMetadataOnAdd || fetchChaptersOnAdd)) {
                 try {
                     // Use `manga` instead of `new` so its title got updated with source's `getMangaDetails`
-                    updateMangaFromRemote(
-                        source = source,
-                        manga = manga,
-                        fetchDetails = fetchMetadataOnAdd,
-                        fetchChapters = fetchChaptersOnAdd,
-                        // FIXME (KMK): Should have throttle here
-                    )
+                    remoteUpdatePermits.withPermit {
+                        updateMangaFromRemote(
+                            source = source,
+                            manga = manga,
+                            fetchDetails = fetchMetadataOnAdd,
+                            fetchChapters = fetchChaptersOnAdd,
+                        )
+                    }
                 } catch (e: Exception) {
                     logcat(LogPriority.ERROR, e)
                 }

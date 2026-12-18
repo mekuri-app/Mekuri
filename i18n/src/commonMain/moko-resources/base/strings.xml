@@ -508,6 +508,10 @@
     <string name="invalid_location">Invalid location: %s</string>
     <string name="storage_failed_to_create_download_directory">Failed to create download directory</string>
     <string name="storage_failed_to_create_directory">Failed to create directory: %s</string>
+    <string name="storage_failed_to_create_file">Failed to create file: %s</string>
+    <string name="download_cached_image_invalid">The cached download image could not be identified.</string>
+    <string name="download_failed_to_finalize">Couldn\'t finalize downloaded data: %s</string>
+    <string name="downloaded_page_unavailable">This downloaded page is no longer available. Check the storage location and download it again.</string>
     <string name="disabled">Disabled</string>
     <string name="last_read_chapter">Last read chapter</string>
     <string name="second_to_last">Second to last read chapter</string>

@@ -2,13 +2,14 @@ package eu.kanade.tachiyomi.data.download.model
 
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import tachiyomi.domain.chapter.interactor.GetChapter
 import tachiyomi.domain.chapter.model.Chapter
@@ -23,7 +24,15 @@ data class Download(
     val manga: Manga,
     val chapter: Chapter,
 ) {
-    var pages: List<Page>? = null
+    private val _pages = MutableStateFlow<List<Page>?>(null)
+
+    var pages: List<Page>?
+        get() = _pages.value
+        set(value) {
+            _pages.value = value
+        }
+
+    suspend fun awaitPages(): List<Page> = _pages.filterNotNull().first()
 
     val totalProgress: Int
         get() = pages?.sumOf(Page::progress) ?: 0
@@ -44,15 +53,12 @@ data class Download(
 
     @Transient
     val progressFlow = flow {
-        if (pages == null) {
+        val progressFlows = awaitPages().map(Page::progressFlow)
+        if (progressFlows.isEmpty()) {
             emit(0)
-            while (pages == null) {
-                delay(50)
-            }
+        } else {
+            emitAll(combine(progressFlows) { it.average().toInt() })
         }
-
-        val progressFlows = pages!!.map(Page::progressFlow)
-        emitAll(combine(progressFlows) { it.average().toInt() })
     }
         .distinctUntilChanged()
         .debounce(50)

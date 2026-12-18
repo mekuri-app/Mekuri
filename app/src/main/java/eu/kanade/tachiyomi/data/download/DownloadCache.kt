@@ -17,7 +17,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -138,6 +142,15 @@ class DownloadCache(
         }
 
         storageManager.changes
+            .onEach { invalidateCache() }
+            .launchIn(scope)
+
+        combine(extensionManager.isInitialized, sourceManager.isInitialized) { extensionsReady, sourcesReady ->
+            extensionsReady && sourcesReady
+        }
+            .distinctUntilChanged()
+            .drop(1)
+            .filter { it }
             .onEach { invalidateCache() }
             .launchIn(scope)
     }
@@ -440,18 +453,23 @@ class DownloadCache(
                 val updatedRootDir = RootDirectory(storageManager.getDownloadsDirectory())
 
                 updatedRootDir.sourceDirs = updatedRootDir.dir?.listFiles().orEmpty()
-                    .filter { it.isDirectory && !it.name.isNullOrBlank() }
+                    .filter { it.isDirectory }
                     .flatMap { dir ->
+                        val name = dir.name?.takeIf(String::isNotBlank)
+                            ?: return@flatMap emptyList<Pair<Long, SourceDirectory>>()
                         val sourceDir = SourceDirectory(dir)
-                        sourceIdsByDirName[dir.name!!.lowercase()].orEmpty().map { it to sourceDir }
+                        sourceIdsByDirName[name.lowercase()].orEmpty().map { it to sourceDir }
                     }
                     .toMap()
 
                 updatedRootDir.sourceDirs.values.distinct().map { sourceDir ->
                     async {
                         sourceDir.mangaDirs = sourceDir.dir?.listFiles().orEmpty()
-                            .filter { it.isDirectory && !it.name.isNullOrBlank() }
-                            .associate { it.name!! to MangaDirectory(it) }
+                            .filter { it.isDirectory }
+                            .mapNotNull { dir ->
+                                dir.name?.takeIf(String::isNotBlank)?.let { it to MangaDirectory(dir) }
+                            }
+                            .toMap()
 
                         sourceDir.mangaDirs.values.forEach { mangaDir ->
                             val chapterDirs = mangaDir.dir?.listFiles().orEmpty()
@@ -477,14 +495,16 @@ class DownloadCache(
 
                 rootDownloadsDir = updatedRootDir
             }
-
-            _isInitializing.emit(false)
         }.also {
             it.invokeOnCompletion(onCancelling = true) { exception ->
-                if (exception != null && exception !is CancellationException) {
-                    logcat(LogPriority.ERROR, exception) { "DownloadCache: failed to create cache" }
+                _isInitializing.value = false
+                when {
+                    exception == null -> lastRenew = System.currentTimeMillis()
+                    exception !is CancellationException -> {
+                        lastRenew = 0L
+                        logcat(LogPriority.ERROR, exception) { "DownloadCache: failed to create cache" }
+                    }
                 }
-                lastRenew = System.currentTimeMillis()
                 notifyChanges()
             }
         }

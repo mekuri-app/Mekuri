@@ -61,6 +61,10 @@ import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.connections.service.ConnectionsPreferences
 import eu.kanade.domain.source.interactor.GetIncognitoState
 import eu.kanade.domain.sync.SyncPreferences
+import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.domain.ui.model.AppTheme
+import eu.kanade.domain.ui.model.SplashAppearance
+import eu.kanade.domain.ui.model.ThemeMode
 import eu.kanade.presentation.components.AppStateBanners
 import eu.kanade.presentation.components.DownloadedOnlyBannerBackgroundColor
 import eu.kanade.presentation.components.IncognitoModeBannerBackgroundColor
@@ -102,6 +106,7 @@ import eu.kanade.tachiyomi.ui.more.WhatsNewScreen
 import eu.kanade.tachiyomi.util.system.dpToPx
 import eu.kanade.tachiyomi.util.system.isDebugBuildType
 import eu.kanade.tachiyomi.util.system.isNavigationBarNeedsScrim
+import eu.kanade.tachiyomi.util.system.isNightMode
 import eu.kanade.tachiyomi.util.system.isPreviewBuildType
 import eu.kanade.tachiyomi.util.system.isReleaseBuildType
 import eu.kanade.tachiyomi.util.system.updaterEnabled
@@ -227,6 +232,10 @@ class MainActivity : BaseActivity() {
             finish()
             return
         }
+
+        // Reconcile launcher state with the saved preference after restores or package updates.
+        val uiPreferences: UiPreferences = Injekt.get()
+        AppIconManager.apply(this, uiPreferences.appIcon.get())
 
         // SY -->
         @Suppress("KotlinConstantConditions")
@@ -656,46 +665,79 @@ class MainActivity : BaseActivity() {
     }
 
     /**
-     * Sets custom splash screen exit animation on devices prior to Android 12.
-     *
-     * When custom animation is used, status and navigation bar color will be set to transparent and will be restored
-     * after the animation is finished.
+     * Transitions the launch screen into the configured startup surface, then reveals the ready screen.
+     * On pre-Android 12 devices, system bars are transparent so the transition covers the full display.
      */
     @Suppress("Deprecation")
     private fun setSplashScreenExitAnimation(splashScreen: SplashScreen?) {
         val root = findViewById<View>(android.R.id.content)
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && splashScreen != null) {
+        if (splashScreen == null) return
+        val uiPreferences: UiPreferences = Injekt.get()
+        val brandColor = when (uiPreferences.splashAppearance.get()) {
+            SplashAppearance.AUTO -> if (uiPreferences.appTheme.get() == AppTheme.CUSTOM) {
+                uiPreferences.colorTheme.get()
+            } else {
+                val isDark = when (uiPreferences.themeMode.get()) {
+                    ThemeMode.LIGHT -> false
+                    ThemeMode.DARK -> true
+                    ThemeMode.SYSTEM -> applicationContext.isNightMode()
+                }
+                if (isDark) Color.rgb(8, 9, 11) else Color.WHITE
+            }
+            SplashAppearance.DARK -> Color.rgb(8, 9, 11)
+            SplashAppearance.LIGHT -> Color.WHITE
+            SplashAppearance.CUSTOM -> uiPreferences.splashColor.get()
+        }
+
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
             window.statusBarColor = Color.TRANSPARENT
             window.navigationBarColor = Color.TRANSPARENT
+        }
 
-            splashScreen.setOnExitAnimationListener { splashProvider ->
-                // For some reason the SplashScreen applies (incorrect) Y translation to the iconView
-                splashProvider.iconView.translationY = 0F
+        splashScreen.setOnExitAnimationListener { splashProvider ->
+            splashProvider.iconView.translationY = 0F
+            splashProvider.view.setBackgroundColor(Color.WHITE)
 
-                val activityAnim = ValueAnimator.ofFloat(1F, 0F).apply {
-                    interpolator = LinearOutSlowInInterpolator()
-                    duration = SPLASH_EXIT_ANIM_DURATION
-                    addUpdateListener { va ->
-                        val value = va.animatedValue as Float
-                        root.translationY = value * 16.dpToPx
-                    }
+            val backgroundAnim = ValueAnimator.ofArgb(Color.WHITE, brandColor).apply {
+                interpolator = FastOutSlowInInterpolator()
+                duration = SPLASH_BRAND_TRANSITION_DURATION
+                addUpdateListener { animator ->
+                    splashProvider.view.setBackgroundColor(animator.animatedValue as Int)
                 }
-
-                val splashAnim = ValueAnimator.ofFloat(1F, 0F).apply {
-                    interpolator = FastOutSlowInInterpolator()
-                    duration = SPLASH_EXIT_ANIM_DURATION
-                    addUpdateListener { va ->
-                        val value = va.animatedValue as Float
-                        splashProvider.view.alpha = value
-                    }
-                    doOnEnd {
-                        splashProvider.remove()
-                    }
-                }
-
-                activityAnim.start()
-                splashAnim.start()
             }
+
+            val logoAnim = ValueAnimator.ofFloat(0.94F, 1F).apply {
+                interpolator = FastOutSlowInInterpolator()
+                duration = SPLASH_BRAND_TRANSITION_DURATION
+                addUpdateListener { animator ->
+                    val scale = animator.animatedValue as Float
+                    splashProvider.iconView.scaleX = scale
+                    splashProvider.iconView.scaleY = scale
+                }
+            }
+
+            val activityAnim = ValueAnimator.ofFloat(1F, 0F).apply {
+                interpolator = LinearOutSlowInInterpolator()
+                duration = SPLASH_EXIT_ANIM_DURATION
+                addUpdateListener { animator ->
+                    root.translationY = (animator.animatedValue as Float) * 16.dpToPx
+                }
+            }
+
+            val splashAnim = ValueAnimator.ofFloat(1F, 0F).apply {
+                startDelay = SPLASH_BRAND_TRANSITION_DURATION - SPLASH_FADE_DURATION
+                interpolator = FastOutSlowInInterpolator()
+                duration = SPLASH_FADE_DURATION
+                addUpdateListener { animator ->
+                    splashProvider.view.alpha = animator.animatedValue as Float
+                }
+                doOnEnd { splashProvider.remove() }
+            }
+
+            backgroundAnim.start()
+            logoAnim.start()
+            activityAnim.start()
+            splashAnim.start()
         }
     }
 
@@ -795,7 +837,9 @@ class MainActivity : BaseActivity() {
 
 // Splash screen
 // KMK -->
-private const val SPLASH_EXIT_ANIM_DURATION = 200L // ms
+private const val SPLASH_EXIT_ANIM_DURATION = 600L // ms
+private const val SPLASH_BRAND_TRANSITION_DURATION = 420L // ms
+private const val SPLASH_FADE_DURATION = 180L // ms
 // KMK <--
 
 // KMK -->

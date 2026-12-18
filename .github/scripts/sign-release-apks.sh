@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sign the two Mekuri release variants. Never enable shell tracing in this script.
+# Sign and verify all five Mekuri release variants. Never enable shell tracing in this script.
 set -euo pipefail
 
 if [[ $# != 3 || ! $1 =~ ^r[1-9][0-9]*$ ]]; then
@@ -33,7 +33,7 @@ mkdir -p "$output"
 stage="initializing verification"
 trap 'echo "::error::Release packaging failed while $stage" >&2' ERR
 certificate=""
-for abi in arm64-v8a universal; do
+for abi in arm64-v8a x86_64 universal armeabi-v7a x86; do
     unsigned="$input/app-$abi-release-unsigned.apk"
     [[ -f $unsigned ]] || { echo "Missing APK: $unsigned" >&2; exit 1; }
     stage="aligning $abi"

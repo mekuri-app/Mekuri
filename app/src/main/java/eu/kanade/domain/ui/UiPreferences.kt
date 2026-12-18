@@ -2,7 +2,10 @@ package eu.kanade.domain.ui
 
 import androidx.compose.material3.FabPosition
 import com.materialkolor.PaletteStyle
+import eu.kanade.domain.ui.model.AppIcon
 import eu.kanade.domain.ui.model.AppTheme
+import eu.kanade.domain.ui.model.DiscoveryProvider
+import eu.kanade.domain.ui.model.SplashAppearance
 import eu.kanade.domain.ui.model.TabletUiMode
 import eu.kanade.domain.ui.model.ThemeMode
 import tachiyomi.core.common.preference.Preference
@@ -21,6 +24,25 @@ class UiPreferences(
     val appTheme: Preference<AppTheme> = preferenceStore.getEnum(
         "pref_app_theme",
         AppTheme.MONET,
+    )
+
+    val appIcon: Preference<AppIcon> = preferenceStore.getEnum("pref_app_icon", AppIcon.DEFAULT)
+
+    val splashAppearance: Preference<SplashAppearance> = preferenceStore.getEnum(
+        "pref_splash_appearance",
+        SplashAppearance.DARK,
+    )
+
+    val splashColor: Preference<Int> = preferenceStore.getInt("pref_splash_color", 0xFF08090B.toInt())
+
+    val discoveryProviders: Preference<Set<String>> = preferenceStore.getStringSet(
+        "pref_discovery_providers",
+        DiscoveryProvider.entries.map(DiscoveryProvider::id).toSet(),
+    )
+
+    val defaultDiscoveryProvider: Preference<String> = preferenceStore.getString(
+        "pref_default_discovery_provider",
+        DiscoveryProvider.ANILIST.id,
     )
 
     val themeDarkAmoled: Preference<Boolean> = preferenceStore.getBoolean("pref_theme_dark_amoled_key", false)

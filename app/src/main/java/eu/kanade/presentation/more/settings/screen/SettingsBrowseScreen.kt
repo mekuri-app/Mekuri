@@ -13,11 +13,14 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.core.preference.asState
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.domain.ui.model.DiscoveryProvider
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoresScreen
+import eu.kanade.tachiyomi.ui.browse.source.custom.CustomSourceManagerScreen
 import eu.kanade.tachiyomi.ui.category.sources.SourceCategoryScreen
 import eu.kanade.tachiyomi.util.system.AuthenticatorUtil.authenticate
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableMap
 import mihon.domain.extension.interactor.GetExtensionStoreCountAsFlow
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
@@ -54,7 +57,15 @@ object SettingsBrowseScreen : SearchableSettings {
         // SY <--
         // KMK -->
         val relatedMangasInOverflow by uiPreferences.expandRelatedMangas.collectAsState()
+        val discoveryProviders by uiPreferences.discoveryProviders.collectAsState()
+        val defaultDiscoveryProvider by uiPreferences.defaultDiscoveryProvider.collectAsState()
         // KMK <--
+        val discoveryProviderNames = mapOf(
+            DiscoveryProvider.ANILIST.id to stringResource(KMR.strings.discovery_provider_anilist),
+            DiscoveryProvider.MY_ANIME_LIST.id to stringResource(KMR.strings.discovery_provider_mal),
+            DiscoveryProvider.KITSU.id to stringResource(KMR.strings.discovery_provider_kitsu),
+            DiscoveryProvider.SHIKIMORI.id to stringResource(KMR.strings.discovery_provider_shikimori),
+        )
         return listOf(
             // SY -->
             Preference.PreferenceGroup(
@@ -135,11 +146,45 @@ object SettingsBrowseScreen : SearchableSettings {
             ),
             // SY <--
             Preference.PreferenceGroup(
+                title = stringResource(KMR.strings.discovery_preferences),
+                preferenceItems = persistentListOf(
+                    Preference.PreferenceItem.MultiSelectListPreference(
+                        preference = uiPreferences.discoveryProviders,
+                        entries = discoveryProviderNames.toImmutableMap(),
+                        title = stringResource(KMR.strings.discovery_preferences),
+                        subtitle = stringResource(KMR.strings.discovery_preferences_summary),
+                        onValueChanged = { selected ->
+                            if (selected.isEmpty()) {
+                                false
+                            } else {
+                                if (defaultDiscoveryProvider !in selected) {
+                                    uiPreferences.defaultDiscoveryProvider.set(
+                                        DiscoveryProvider.entries.first { it.id in selected }.id,
+                                    )
+                                }
+                                true
+                            }
+                        },
+                    ),
+                    Preference.PreferenceItem.ListPreference(
+                        preference = uiPreferences.defaultDiscoveryProvider,
+                        entries = discoveryProviderNames.filterKeys { it in discoveryProviders }.toImmutableMap(),
+                        title = stringResource(KMR.strings.discovery_default_provider),
+                        onValueChanged = { it in discoveryProviders },
+                    ),
+                ),
+            ),
+            Preference.PreferenceGroup(
                 title = stringResource(MR.strings.label_sources),
                 preferenceItems = persistentListOf(
                     Preference.PreferenceItem.SwitchPreference(
                         preference = sourcePreferences.hideInLibraryItems,
                         title = stringResource(MR.strings.pref_hide_in_library_items),
+                    ),
+                    Preference.PreferenceItem.TextPreference(
+                        title = stringResource(KMR.strings.custom_source_manager),
+                        subtitle = stringResource(KMR.strings.custom_source_manager_summary),
+                        onClick = { navigator.push(CustomSourceManagerScreen()) },
                     ),
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(MR.strings.extensionStores),

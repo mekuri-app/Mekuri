@@ -14,6 +14,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
@@ -35,12 +36,15 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.domain.ui.model.DiscoveryProvider
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.track.components.TrackLogoIcon
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
+import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
 import eu.kanade.tachiyomi.util.system.openInBrowser
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -54,6 +58,7 @@ import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
+import tachiyomi.presentation.core.util.collectAsState
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
@@ -65,11 +70,14 @@ class TrackerCatalogSearchScreen(
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
         val trackerManager = remember { Injekt.get<TrackerManager>() }
+        val uiPreferences = remember { Injekt.get<UiPreferences>() }
+        val enabledProviders by uiPreferences.discoveryProviders.collectAsState()
+        val defaultProvider by uiPreferences.defaultDiscoveryProvider.collectAsState()
         var query by remember { mutableStateOf(initialQuery) }
         var results by remember { mutableStateOf<List<Pair<Tracker, List<TrackSearch>>>?>(null) }
         var isLoading by remember { mutableStateOf(false) }
 
-        LaunchedEffect(query) {
+        LaunchedEffect(query, enabledProviders, defaultProvider) {
             if (query.isBlank()) {
                 results = null
                 isLoading = false
@@ -78,16 +86,23 @@ class TrackerCatalogSearchScreen(
             delay(350)
             isLoading = true
             results = null
-            val supportedTrackers = trackerManager.loggedInTrackers()
-                .filterNot { it.id == TrackerManager.MDLIST || it.id == 6L || it.id == TrackerManager.KAVITA || it.id == 9L }
+            // Public catalog search is useful even before linking a tracking account.
+            val supportedTrackers = listOf(
+                DiscoveryProvider.ANILIST.id to trackerManager.aniList,
+                DiscoveryProvider.MY_ANIME_LIST.id to trackerManager.myAnimeList,
+                DiscoveryProvider.KITSU.id to trackerManager.kitsu,
+                DiscoveryProvider.SHIKIMORI.id to trackerManager.shikimori,
+            )
+                .filter { (provider, _) -> provider in enabledProviders }
+                .sortedBy { (provider, _) -> if (provider == defaultProvider) 0 else 1 }
             results = coroutineScope {
-                supportedTrackers.map { tracker ->
+                supportedTrackers.map { (_, tracker) ->
                     async(Dispatchers.IO) {
                         val matches = try {
                             tracker.search(query)
                         } catch (e: CancellationException) {
                             throw e
-                        } catch (_: Throwable) {
+                        } catch (_: Exception) {
                             emptyList()
                         }
                         tracker to matches
@@ -153,13 +168,12 @@ class TrackerCatalogSearchScreen(
                                 }
                             }
                             items(matches, key = { "${tracker.id}-${it.remote_id}" }) { match ->
-                                Card(
-                                    modifier = Modifier.fillMaxWidth().clickable(enabled = match.tracking_url.isNotBlank()) {
-                                        context.openInBrowser(match.tracking_url)
-                                    },
-                                ) {
+                                Card(modifier = Modifier.fillMaxWidth()) {
                                     Row(
-                                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { navigator.push(GlobalSearchScreen(match.title)) }
+                                            .padding(12.dp),
                                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
@@ -168,7 +182,10 @@ class TrackerCatalogSearchScreen(
                                             modifier = Modifier.width(76.dp),
                                             contentDescription = match.title,
                                         )
-                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
                                             Text(match.title, style = MaterialTheme.typography.titleSmall)
                                             val credits = (match.authors + match.artists).distinct().joinToString()
                                             if (credits.isNotBlank()) {
@@ -177,6 +194,15 @@ class TrackerCatalogSearchScreen(
                                             if (match.publishing_status.isNotBlank()) {
                                                 Text(match.publishing_status, style = MaterialTheme.typography.bodySmall)
                                             }
+                                        }
+                                        IconButton(
+                                            enabled = match.tracking_url.isNotBlank(),
+                                            onClick = { context.openInBrowser(match.tracking_url) },
+                                        ) {
+                                            Icon(
+                                                Icons.AutoMirrored.Outlined.OpenInNew,
+                                                contentDescription = stringResource(MR.strings.action_open_in_browser),
+                                            )
                                         }
                                     }
                                 }

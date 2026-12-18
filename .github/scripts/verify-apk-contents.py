@@ -6,10 +6,9 @@ import sys
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
-EXPECTED = {
-    "arm64-v8a": {"arm64-v8a"},
-    "universal": {"arm64-v8a", "armeabi-v7a", "x86", "x86_64"},
-}
+ABI_VARIANTS = ("arm64-v8a", "x86_64", "universal", "armeabi-v7a", "x86")
+SUPPORTED_ABIS = frozenset({"arm64-v8a", "armeabi-v7a", "x86", "x86_64"})
+EXPECTED = {variant: ({variant} if variant != "universal" else SUPPORTED_ABIS) for variant in ABI_VARIANTS}
 
 
 def verify(tag, directory):

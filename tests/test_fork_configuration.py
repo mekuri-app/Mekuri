@@ -21,6 +21,29 @@ class ForkConfigurationTest(unittest.TestCase):
         root = ET.parse(ROOT / "app/src/main/res/values/strings.xml").getroot()
         self.assertEqual(root.find("string[@name='app_name']").text, "Mekuri")
 
+    def test_splash_transitions_from_white_to_selected_brand_color(self):
+        activity = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/main/MainActivity.kt")
+        self.assertIn("ValueAnimator.ofArgb(Color.WHITE, brandColor)", activity)
+        self.assertIn("uiPreferences.colorTheme.get()", activity)
+        self.assertIn("SPLASH_BRAND_TRANSITION_DURATION = 420L", activity)
+        self.assertIn("ic_launcher_foreground_black", self.text("app/src/main/res/drawable/ic_splash.xml"))
+        for path in (
+            "presentation-core/src/main/res/values/colors.xml",
+            "presentation-core/src/main/res/values-night/colors.xml",
+        ):
+            self.assertIn('<color name="splash">#FFFFFFFF</color>', self.text(path))
+
+    def test_splash_background_is_user_configurable(self):
+        prefs = self.text("app/src/main/java/eu/kanade/domain/ui/UiPreferences.kt")
+        activity = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/main/MainActivity.kt")
+        settings = self.text("app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsAppearanceScreen.kt")
+        self.assertIn('preferenceStore.getEnum(\n        "pref_splash_appearance",\n        SplashAppearance.DARK', prefs)
+        self.assertIn('preferenceStore.getInt("pref_splash_color"', prefs)
+        for mode in ("AUTO", "DARK", "LIGHT", "CUSTOM"):
+            self.assertIn(f"SplashAppearance.{mode}", activity)
+        self.assertIn("pref_splash_appearance", settings)
+        self.assertIn("SplashBackgroundColorPickerScreen", settings)
+
     def test_launcher_variants_use_mekuri_mark(self):
         ns = {"android": "http://schemas.android.com/apk/res/android"}
         foregrounds = []
@@ -49,6 +72,229 @@ class ForkConfigurationTest(unittest.TestCase):
         self.assertTrue(paths[0].startswith("M58.71,79.32"))
         self.assertEqual(colors, ["#FFFFFFFF"] * 5 + ["#FF263A75"])
 
+    def test_custom_sources_are_declarative_bounded_and_host_isolated(self):
+        config = self.text("app/src/main/java/eu/kanade/tachiyomi/source/custom/CustomSourceConfig.kt")
+        runtime = self.text("app/src/main/java/eu/kanade/tachiyomi/source/custom/CustomHtmlSource.kt")
+        address_policy = self.text("app/src/main/java/eu/kanade/tachiyomi/source/custom/InternetAddressPolicy.kt")
+        manager = self.text("app/src/main/java/eu/kanade/tachiyomi/source/AndroidSourceManager.kt")
+        screen = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/custom/CustomSourceManagerScreen.kt")
+        import_validation = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/custom/CustomSourceImport.kt")
+        self.assertIn("declarative HTML source definition", config)
+        self.assertIn("followRedirects(false)", runtime)
+        self.assertIn("CookieJar.NO_COOKIES", runtime)
+        self.assertIn("Proxy.NO_PROXY", runtime)
+        self.assertIn("isPublicInternetAddress", address_policy)
+        self.assertIn("secondWord <= 0x01ff", address_policy)
+        self.assertIn("isSixToFour", address_policy)
+        self.assertIn("OkHttpClient.Builder()", runtime)
+        self.assertNotIn("network.client.newBuilder()", runtime)
+        self.assertIn("Dns { hostname -> resolvePublicHost(hostname) }", runtime)
+        self.assertIn("MAX_HTML_BYTES = 5 * 1024 * 1024", runtime)
+        self.assertIn("MAX_HOST_LENGTH = 253", config)
+        self.assertIn("MAX_ALLOWED_IMAGE_HOSTS = 8", config)
+        self.assertIn("MAX_DEFINITIONS_JSON_CHARS", config)
+        self.assertIn("MAX_CONCURRENT_REQUESTS = 2", runtime)
+        self.assertIn("MIN_REQUEST_INTERVAL_MS = 1_000L", runtime)
+        self.assertIn("customSourceDefinitions.changes()", manager)
+        self.assertIn("MAX_DEFINITIONS_JSON_CHARS", manager)
+        self.assertIn("MAX_SOURCE_COUNT", manager)
+        self.assertIn("customSources.filter { it.enabled }", manager)
+        self.assertIn("val enabled: Boolean = true", config)
+        self.assertIn("config.copy(enabled = enabled)", screen)
+        self.assertIn("testCustomSource(config)", screen)
+        self.assertIn("source.getPopularManga(1)", screen)
+        self.assertIn("source.getMangaUpdate(", screen)
+        self.assertIn("source.getPageList(mangaUpdate.chapters.first())", screen)
+        selector_analyzer = self.text("app/src/main/java/eu/kanade/tachiyomi/source/custom/CustomSourceSelectorAnalyzer.kt")
+        self.assertIn("CustomSourceSelectorAnalyzer.analyze(fetchDocument(url))", runtime)
+        self.assertIn("MAX_CANDIDATES = 80", selector_analyzer)
+        self.assertIn("safeIdentifier", selector_analyzer)
+        self.assertIn("excludedTags", selector_analyzer)
+        self.assertIn("SelectorConfigField", screen)
+        self.assertIn("target.apply(config, candidate.selector)", screen)
+        self.assertIn("autoDetectCatalog(samplePageUrl)", screen)
+        self.assertIn("showAdvancedFields", screen)
+        self.assertIn("custom_source_builder_advanced_mode", screen)
+        self.assertIn("CustomSourceBuilderMode.entries", screen)
+        self.assertIn("CustomSourceBuilderMode.MANUAL", screen)
+        self.assertIn("custom_source_builder_mode_automatic_summary", screen)
+        self.assertIn("custom_source_mode_hybrid_summary", screen)
+        self.assertIn("CustomSourceAutoAnalyzer.analyze(fetchDocument(url))", runtime)
+        self.assertIn("autoDetectDetails(detailSamplePageUrl)", screen)
+        self.assertIn("autoDetectChapterList(detailSamplePageUrl)", screen)
+        self.assertIn("autoDetectReaderPages(readerSamplePageUrl)", screen)
+        page_analyzer = self.text("app/src/main/java/eu/kanade/tachiyomi/source/custom/CustomSourcePageAnalyzer.kt")
+        self.assertIn("CustomSourcePageAnalyzer.analyzeDetails(fetchDocument(url))", runtime)
+        self.assertIn("CustomSourcePageAnalyzer.analyzeChapterList(fetchDocument(url))", runtime)
+        self.assertIn("CustomSourcePageAnalyzer.analyzeReaderPages(fetchDocument(url))", runtime)
+        self.assertIn("pageImageAttribute", page_analyzer)
+        auto_analyzer = self.text("app/src/main/java/eu/kanade/tachiyomi/source/custom/CustomSourceAutoAnalyzer.kt")
+        self.assertIn("MIN_MATCHING_CARDS = 2", auto_analyzer)
+        self.assertIn("custom_source_auto_detect_success", self.text("i18n-kmk/src/commonMain/moko-resources/base/strings.xml"))
+        self.assertIn("enabled = permissionConfirmed && !isAnalyzing", screen)
+        self.assertIn("custom_source_selector_pick_title", self.text("i18n-kmk/src/commonMain/moko-resources/base/strings.xml"))
+        visual_preview = self.text("app/src/main/java/eu/kanade/tachiyomi/source/custom/CustomSourceVisualPreview.kt")
+        visual_picker = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/custom/CustomSourceVisualPicker.kt")
+        self.assertIn("CustomSourceVisualPreview.render(fetchDocument(url))", runtime)
+        self.assertIn("connect-src 'none'", visual_preview)
+        self.assertIn("script-src 'unsafe-inline'", visual_preview)
+        self.assertIn("blockNetworkLoads = true", visual_picker)
+        self.assertIn("allowFileAccess = false", visual_picker)
+        self.assertIn("removeJavascriptInterface", visual_picker)
+        self.assertIn("custom_source_visual_pick_help", screen)
+        self.assertIn("decodeFromJsonElement", screen)
+        self.assertIn("permissionConfirmed", screen)
+        self.assertIn("enabled = errors.isEmpty() && permissionConfirmed", screen)
+        self.assertIn("importPermissionConfirmed", screen)
+        self.assertIn("pendingImport = incoming", screen)
+        self.assertIn("mergeCustomSourceDefinitions(definitions, incoming)", screen)
+        self.assertIn("incomingIds.size == incomingIds.toSet().size", import_validation)
+        self.assertIn("MAX_IMPORT_BYTES = 1 * 1024 * 1024", screen)
+        self.assertIn("JavaScript", self.text("i18n-kmk/src/commonMain/moko-resources/base/strings.xml"))
+
+    def test_download_worker_does_not_busy_spin(self):
+        worker = self.text("app/src/main/java/eu/kanade/tachiyomi/data/download/DownloadJob.kt")
+        self.assertIn("import kotlinx.coroutines.delay", worker)
+        self.assertIn("if (active) delay(1_000)", worker)
+
+    def test_download_progress_waits_for_pages_without_polling(self):
+        download = self.text("app/src/main/java/eu/kanade/tachiyomi/data/download/model/Download.kt")
+        queue = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/download/DownloadQueueScreenModel.kt")
+        self.assertIn("MutableStateFlow<List<Page>?>(null)", download)
+        self.assertIn("suspend fun awaitPages(): List<Page>", download)
+        self.assertIn("val progressFlows = awaitPages().map(Page::progressFlow)", download)
+        self.assertIn("download.awaitPages().map { it.progressFlow }", queue)
+        self.assertNotIn("while (pages == null)", download)
+        self.assertNotIn("while (download.pages == null)", queue)
+
+    def test_download_storage_failures_are_recoverable_and_cached_streams_close(self):
+        downloader = self.text("app/src/main/java/eu/kanade/tachiyomi/data/download/Downloader.kt")
+        self.assertIn("mangaDir.createDirectory(chapterDirname + TMP_DIR_SUFFIX) ?: run", downloader)
+        self.assertNotIn("mangaDir.createDirectory(chapterDirname + TMP_DIR_SUFFIX)!!", downloader)
+        self.assertIn("finally {\n                response.close()", downloader)
+        self.assertIn("ImageUtil.findImageType { cacheFile.inputStream() }", downloader)
+        self.assertIn("storage_failed_to_create_file", downloader)
+        self.assertIn("download_cached_image_invalid", downloader)
+        self.assertIn("download_failed_to_finalize", downloader)
+        self.assertIn("if (!tmpDir.renameTo(chapterDirname))", downloader)
+        self.assertIn("distinctBy { it.chapter.id }", downloader)
+        self.assertIn("queuedChapterIds.add(it.chapter.id)", downloader)
+        page_loader = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/reader/loader/DownloadPageLoader.kt")
+        self.assertIn("downloaded_page_unavailable", page_loader)
+        self.assertNotIn("openInputStream(page.uri ?: Uri.EMPTY)!!", page_loader)
+        manager = self.text("app/src/main/java/eu/kanade/tachiyomi/data/download/DownloadManager.kt")
+        self.assertNotIn("runBlocking", manager)
+        self.assertIn("downloader.startDownloadNow(chapterId, ::startDownloads)", manager)
+        self.assertIn("startNowMutex.withLock", downloader)
+        store = self.text("app/src/main/java/eu/kanade/tachiyomi/data/download/DownloadStore.kt")
+        restore = store.split("fun restore(): List<Download>", 1)[1].split("/**\n     * Converts", 1)[0]
+        self.assertIn("survive this restore attempt", restore)
+        self.assertNotIn("clear()", restore)
+        self.assertIn("suspend fun restore()", store)
+        self.assertNotIn("runBlocking", store)
+        self.assertIn("scope.launchIO {\n            addAllToQueue(store.restore())", downloader)
+        download_cache = self.text("app/src/main/java/eu/kanade/tachiyomi/data/download/DownloadCache.kt")
+        renewal = download_cache.split("private fun renewCache(", 1)[1].split("private fun getSources()", 1)[0]
+        completion = renewal.split("invokeOnCompletion", 1)[1]
+        self.assertIn("_isInitializing.value = false", completion)
+        self.assertIn("exception !is CancellationException -> {\n                        lastRenew = 0L", completion)
+        self.assertNotIn("_isInitializing.emit(false)", renewal)
+        self.assertNotIn("dir.name!!", renewal)
+        self.assertNotIn("it.name!!", renewal)
+        self.assertIn("combine(extensionManager.isInitialized, sourceManager.isInitialized)", download_cache)
+        self.assertIn(".drop(1)\n            .filter { it }\n            .onEach { invalidateCache() }", download_cache)
+
+    def test_reader_gesture_events_are_recycled_and_pan_handles_unavailable_animation(self):
+        gesture = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/reader/viewer/GestureDetectorWithLongTap.kt")
+        self.assertIn("private fun recycleLastDownEvent()", gesture)
+        self.assertIn("recycleLastDownEvent()", gesture)
+        self.assertNotIn("lastDownEvent!!", gesture)
+        image_view = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/reader/viewer/ReaderPageImageView.kt")
+        self.assertIn("view.animateCenter(target) ?: return", image_view)
+        self.assertNotIn("animateCenter(target)!!", image_view)
+        reader = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/reader/ReaderViewModel.kt")
+        reading_mode = reader.split("fun setMangaReadingMode(readingMode: ReadingMode)", 1)[1].split("/**", 1)[0]
+        self.assertIn("viewModelScope.launchIO", reading_mode)
+        self.assertNotIn("runBlocking", reading_mode)
+
+    def test_archive_reader_memory_loading_is_lazy_and_scoped(self):
+        loader = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/reader/loader/ArchivePageLoader.kt")
+        self.assertIn("CoroutineScope(SupervisorJob() + Dispatchers.IO)", loader)
+        self.assertIn("val imageBytesDeferred by lazy", loader)
+        self.assertNotIn("CoroutineScope(Dispatchers.IO).async", loader)
+        self.assertIn("scope.cancel()", loader)
+        self.assertNotIn("imageBytes?.copyOf()", loader)
+        self.assertIn("forEachIndexed { index, entry ->", loader)
+        self.assertIn('entry.name.substringAfterLast("/")', loader)
+        self.assertIn("context.externalCacheDir ?: context.cacheDir", loader)
+
+    def test_bulk_favorite_remote_updates_are_bounded(self):
+        screen_model = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/browse/BulkFavoriteScreenModel.kt")
+        self.assertIn("remoteUpdatePermits = Semaphore(2)", screen_model)
+        self.assertEqual(screen_model.count("remoteUpdatePermits.withPermit"), 2)
+        self.assertNotIn("Should have throttle here", screen_model)
+
+    def test_source_backed_trackers_search_installed_catalogs(self):
+        helper = self.text("app/src/main/java/eu/kanade/tachiyomi/data/track/TrackSourceSearch.kt")
+        self.assertIn("source.getSearchManga(1, normalizedQuery, source.getFilterList())", helper)
+        self.assertIn("MAX_TRACK_SEARCH_RESULTS_PER_SOURCE = 50", helper)
+        self.assertIn("catch (e: CancellationException)", helper)
+        for tracker in ("komga/Komga.kt", "kavita/Kavita.kt", "suwayomi/Suwayomi.kt"):
+            source = self.text(f"app/src/main/java/eu/kanade/tachiyomi/data/track/{tracker}")
+            self.assertIn("searchTrackSourceCatalogs(", source)
+            self.assertNotIn('TODO("Not yet implemented', source)
+        suwayomi = self.text("app/src/main/java/eu/kanade/tachiyomi/data/track/suwayomi/Suwayomi.kt")
+        self.assertIn("remote_id = mangaId", suwayomi)
+
+    def test_discovery_provider_preferences_filter_and_order_catalog_search(self):
+        preferences = self.text("app/src/main/java/eu/kanade/domain/ui/UiPreferences.kt")
+        self.assertIn('getStringSet(\n        "pref_discovery_providers"', preferences)
+        self.assertIn('getString(\n        "pref_default_discovery_provider"', preferences)
+        settings = self.text("app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsBrowseScreen.kt")
+        self.assertIn("MultiSelectListPreference(\n                        preference = uiPreferences.discoveryProviders", settings)
+        self.assertIn("defaultDiscoveryProvider.set(", settings)
+        self.assertIn("if (selected.isEmpty())", settings)
+        screen = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/browse/trackersearch/TrackerCatalogSearchScreen.kt")
+        self.assertIn("provider in enabledProviders", screen)
+        self.assertIn("provider == defaultProvider", screen)
+        self.assertIn("import tachiyomi.presentation.core.util.collectAsState", screen)
+        self.assertIn("catch (_: Exception)", screen)
+        self.assertNotIn("catch (_: Throwable)", screen)
+
+    def test_tracker_catalog_results_route_to_configured_manga_sources(self):
+        screen = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/browse/trackersearch/TrackerCatalogSearchScreen.kt")
+        self.assertIn("navigator.push(GlobalSearchScreen(match.title))", screen)
+        self.assertIn("context.openInBrowser(match.tracking_url)", screen)
+        for provider in ("aniList", "myAnimeList", "kitsu", "shikimori"):
+            self.assertIn(f"trackerManager.{provider}", screen)
+        self.assertNotIn("loggedInTrackers()", screen)
+
+    def test_launcher_aliases_offer_persistent_icon_choices(self):
+        manifest = ET.parse(ROOT / "app/src/main/AndroidManifest.xml").getroot()
+        ns = "{http://schemas.android.com/apk/res/android}"
+        aliases = {
+            alias.get(f"{ns}name"): alias
+            for alias in manifest.find("application").findall("activity-alias")
+        }
+        expected = {
+            ".ui.main.MainActivityDefaultIcon": "@mipmap/ic_launcher",
+            ".ui.main.MainActivityInkIcon": "@mipmap/ic_launcher_ink",
+            ".ui.main.MainActivityPaperIcon": "@mipmap/ic_launcher_paper",
+        }
+        self.assertEqual(set(aliases), set(expected))
+        self.assertEqual(sum(alias.get(f"{ns}enabled") == "true" for alias in aliases.values()), 1)
+        for name, icon in expected.items():
+            self.assertEqual(aliases[name].get(f"{ns}icon"), icon)
+            self.assertIsNotNone(aliases[name].find("intent-filter"))
+        manager = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/main/AppIconManager.kt")
+        for icon in ("DEFAULT", "INK", "PAPER"):
+            self.assertIn(f"AppIcon.{icon}", manager)
+        self.assertIn("pref_app_icon", self.text("app/src/main/java/eu/kanade/domain/ui/UiPreferences.kt"))
+        self.assertIn("AppIconManager.apply(context, it)", self.text("app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsAppearanceScreen.kt"))
+        manager = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/main/AppIconManager.kt")
+        self.assertIn("if (enabledStatesMatch) return", manager)
+        self.assertIn("Reconcile launcher state with the saved preference", self.text("app/src/main/java/eu/kanade/tachiyomi/ui/main/MainActivity.kt"))
+
     def test_about_screen_and_in_app_icons_use_mekuri(self):
         source = self.text("app/src/main/java/eu/kanade/presentation/more/settings/screen/about/AboutScreen.kt")
         self.assertIn("https://github.com/mekuri-app/Mekuri", source)
@@ -57,6 +303,21 @@ class ForkConfigurationTest(unittest.TestCase):
         for name in ("ic_komikku.xml", "ic_komikku_dark.xml"):
             root = ET.parse(ROOT / f"app/src/main/res/drawable/{name}").getroot()
             self.assertTrue(root.find("path").get(f"{ns}pathData").startswith("M58.71,79.32"))
+
+    def test_release_signing_produces_all_supported_apk_names(self):
+        signing = self.text(".github/scripts/sign-release-apks.sh")
+        self.assertIn("for abi in arm64-v8a x86_64 universal armeabi-v7a x86; do", signing)
+        self.assertIn('Mekuri-$abi-$tag.apk', signing)
+        verifier = self.text(".github/scripts/verify-apk-contents.py")
+        for abi in ("arm64-v8a", "x86_64", "universal", "armeabi-v7a", "x86"):
+            self.assertIn(f'"{abi}"', verifier)
+        release = self.text(".github/workflows/mekka-release.yml")
+        self.assertIn("${{ runner.temp }}/mekka-release/*.apk", release)
+        ci = self.text(".github/workflows/mekka-ci.yml")
+        self.assertIn("x86_64-release-install-smoke:", ci)
+        self.assertIn("x86-32-release-install-smoke:", ci)
+        self.assertIn("arm64-v8a x86_64 universal", ci)
+        self.assertIn("x86 universal", ci)
 
     def test_updater_targets_mekka_not_upstream(self):
         source = self.text("app/src/main/java/eu/kanade/tachiyomi/data/updater/AppUpdateChecker.kt")
