@@ -52,6 +52,7 @@ class ForkConfigurationTest(unittest.TestCase):
     def test_custom_sources_are_declarative_bounded_and_host_isolated(self):
         config = self.text("app/src/main/java/eu/kanade/tachiyomi/source/custom/CustomSourceConfig.kt")
         runtime = self.text("app/src/main/java/eu/kanade/tachiyomi/source/custom/CustomHtmlSource.kt")
+        address_policy = self.text("app/src/main/java/eu/kanade/tachiyomi/source/custom/InternetAddressPolicy.kt")
         manager = self.text("app/src/main/java/eu/kanade/tachiyomi/source/AndroidSourceManager.kt")
         screen = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/custom/CustomSourceManagerScreen.kt")
         import_validation = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/custom/CustomSourceImport.kt")
@@ -59,7 +60,9 @@ class ForkConfigurationTest(unittest.TestCase):
         self.assertIn("followRedirects(false)", runtime)
         self.assertIn("CookieJar.NO_COOKIES", runtime)
         self.assertIn("Proxy.NO_PROXY", runtime)
-        self.assertIn("isSixToFour", runtime)
+        self.assertIn("isPublicInternetAddress", address_policy)
+        self.assertIn("secondWord <= 0x01ff", address_policy)
+        self.assertIn("isSixToFour", address_policy)
         self.assertIn("OkHttpClient.Builder()", runtime)
         self.assertNotIn("network.client.newBuilder()", runtime)
         self.assertIn("Dns { hostname -> resolvePublicHost(hostname) }", runtime)
