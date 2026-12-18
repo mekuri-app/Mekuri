@@ -102,7 +102,7 @@ class TrackerCatalogSearchScreen(
                             tracker.search(query)
                         } catch (e: CancellationException) {
                             throw e
-                        } catch (_: Throwable) {
+                        } catch (_: Exception) {
                             emptyList()
                         }
                         tracker to matches
