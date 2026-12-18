@@ -478,9 +478,9 @@ class DownloadCache(
                 rootDownloadsDir = updatedRootDir
             }
 
-            _isInitializing.emit(false)
         }.also {
             it.invokeOnCompletion(onCancelling = true) { exception ->
+                _isInitializing.value = false
                 if (exception != null && exception !is CancellationException) {
                     logcat(LogPriority.ERROR, exception) { "DownloadCache: failed to create cache" }
                 }

@@ -183,6 +183,11 @@ class ForkConfigurationTest(unittest.TestCase):
         self.assertIn("suspend fun restore()", store)
         self.assertNotIn("runBlocking", store)
         self.assertIn("scope.launchIO {\n            addAllToQueue(store.restore())", downloader)
+        download_cache = self.text("app/src/main/java/eu/kanade/tachiyomi/data/download/DownloadCache.kt")
+        renewal = download_cache.split("private fun renewCache(", 1)[1].split("private fun getSources()", 1)[0]
+        completion = renewal.split("invokeOnCompletion", 1)[1]
+        self.assertIn("_isInitializing.value = false", completion)
+        self.assertNotIn("_isInitializing.emit(false)", renewal)
 
     def test_reader_gesture_events_are_recycled_and_pan_handles_unavailable_animation(self):
         gesture = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/reader/viewer/GestureDetectorWithLongTap.kt")
