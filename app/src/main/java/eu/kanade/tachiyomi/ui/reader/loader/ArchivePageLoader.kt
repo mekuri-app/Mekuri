@@ -7,9 +7,10 @@ import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.util.lang.compareToCaseInsensitiveNaturalOrder
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -24,9 +25,10 @@ import java.io.File
 internal class ArchivePageLoader(private val reader: ArchiveReader) : PageLoader() {
     // SY -->
     private val mutex = Mutex()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val context: Application by injectLazy()
     private val readerPreferences: ReaderPreferences by injectLazy()
-    private val tmpDir = File(context.externalCacheDir, "reader_${reader.archiveHashCode}").also {
+    private val tmpDir = File(context.externalCacheDir ?: context.cacheDir, "reader_${reader.archiveHashCode}").also {
         it.deleteRecursively()
     }
 
@@ -61,7 +63,8 @@ internal class ArchivePageLoader(private val reader: ArchiveReader) : PageLoader
 
     override suspend fun getPages(): List<ReaderPage> = reader.useEntries { entries ->
         // SY -->
-        if (readerPreferences.archiveReaderMode.get() == ReaderPreferences.ArchiveReaderMode.CACHE_TO_DISK) {
+        val archiveReaderMode = readerPreferences.archiveReaderMode.get()
+        if (archiveReaderMode == ReaderPreferences.ArchiveReaderMode.CACHE_TO_DISK) {
             return DirectoryPageLoader(UniFile.fromFile(tmpDir)!!).getPages()
         }
         // SY <--
@@ -70,25 +73,24 @@ internal class ArchivePageLoader(private val reader: ArchiveReader) : PageLoader
             .sortedWith { f1, f2 -> f1.name.compareToCaseInsensitiveNaturalOrder(f2.name) }
             .mapIndexed { i, entry ->
                 // SY -->
-                val imageBytesDeferred: Deferred<ByteArray>? =
-                    when (readerPreferences.archiveReaderMode.get()) {
-                        ReaderPreferences.ArchiveReaderMode.LOAD_INTO_MEMORY -> {
-                            CoroutineScope(Dispatchers.IO).async {
-                                mutex.withLock {
-                                    reader.getInputStream(entry.name)!!.buffered().use { stream ->
-                                        stream.readBytes()
-                                    }
+                val imageBytesDeferred by lazy {
+                    if (archiveReaderMode == ReaderPreferences.ArchiveReaderMode.LOAD_INTO_MEMORY) {
+                        scope.async {
+                            mutex.withLock {
+                                reader.getInputStream(entry.name)!!.buffered().use { stream ->
+                                    stream.readBytes()
                                 }
                             }
                         }
-
-                        else -> null
+                    } else {
+                        null
                     }
+                }
                 val imageBytes by lazy { runBlocking { imageBytesDeferred?.await() } }
                 // SY <--
                 ReaderPage(i).apply {
                     // SY -->
-                    stream = { imageBytes?.copyOf()?.inputStream() ?: reader.getInputStream(entry.name)!! }
+                    stream = { imageBytes?.inputStream() ?: reader.getInputStream(entry.name)!! }
                     // SY <--
                     status = Page.State.Ready
                 }
@@ -102,6 +104,7 @@ internal class ArchivePageLoader(private val reader: ArchiveReader) : PageLoader
 
     override fun recycle() {
         super.recycle()
+        scope.cancel()
         reader.close()
         // SY -->
         tmpDir.deleteRecursively()

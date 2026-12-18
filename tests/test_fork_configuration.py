@@ -207,6 +207,15 @@ class ForkConfigurationTest(unittest.TestCase):
         self.assertIn("viewModelScope.launchIO", reading_mode)
         self.assertNotIn("runBlocking", reading_mode)
 
+    def test_archive_reader_memory_loading_is_lazy_and_scoped(self):
+        loader = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/reader/loader/ArchivePageLoader.kt")
+        self.assertIn("CoroutineScope(SupervisorJob() + Dispatchers.IO)", loader)
+        self.assertIn("val imageBytesDeferred by lazy", loader)
+        self.assertNotIn("CoroutineScope(Dispatchers.IO).async", loader)
+        self.assertIn("scope.cancel()", loader)
+        self.assertNotIn("imageBytes?.copyOf()", loader)
+        self.assertIn("context.externalCacheDir ?: context.cacheDir", loader)
+
     def test_bulk_favorite_remote_updates_are_bounded(self):
         screen_model = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/browse/BulkFavoriteScreenModel.kt")
         self.assertIn("remoteUpdatePermits = Semaphore(2)", screen_model)
