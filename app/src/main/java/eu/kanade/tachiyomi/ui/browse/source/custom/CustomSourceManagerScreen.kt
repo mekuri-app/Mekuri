@@ -37,6 +37,7 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.source.custom.CustomHtmlSource
 import eu.kanade.tachiyomi.source.custom.CustomSourceConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -295,13 +296,13 @@ class CustomSourceManagerScreen : Screen() {
                                             enabled = config.enabled && config.validate().isEmpty(),
                                             onClick = {
                                                 scope.launch {
-                                                    runCatching { CustomHtmlSource(config).getPopularManga(1) }
-                                                        .onSuccess { result ->
-                                                            message = "Catalog test passed: ${result.mangas.size} item(s) found."
-                                                        }
-                                                        .onFailure { error ->
-                                                            message = "Catalog test failed: ${error.message ?: "network or selector error"}"
-                                                        }
+                                                    try {
+                                                        message = testCustomSource(config)
+                                                    } catch (e: CancellationException) {
+                                                        throw e
+                                                    } catch (e: Exception) {
+                                                        message = "Source test failed: ${e.message ?: "network or selector error"}"
+                                                    }
                                                 }
                                             },
                                         ) { Text(stringResource(KMR.strings.custom_source_test)) }
@@ -433,4 +434,30 @@ class CustomSourceManagerScreen : Screen() {
             encodeDefaults = true
         }
     }
+}
+
+private suspend fun testCustomSource(config: CustomSourceConfig): String {
+    val source = CustomHtmlSource(config)
+    val catalog = source.getPopularManga(1)
+    if (catalog.mangas.isEmpty()) {
+        return "Catalog responded, but no entries matched the configured listing selectors."
+    }
+
+    val mangaUpdate = source.getMangaUpdate(
+        manga = catalog.mangas.first(),
+        chapters = emptyList(),
+        fetchDetails = true,
+        fetchChapters = true,
+    )
+    if (mangaUpdate.chapters.isEmpty()) {
+        return "Catalog and details loaded, but no chapters matched the configured chapter selectors."
+    }
+
+    val pages = source.getPageList(mangaUpdate.chapters.first())
+    if (pages.isEmpty()) {
+        return "Catalog and chapters loaded, but no pages matched the configured image selectors."
+    }
+
+    return "Source test passed: ${catalog.mangas.size} catalog entries, " +
+        "${mangaUpdate.chapters.size} chapters, ${pages.size} pages."
 }
