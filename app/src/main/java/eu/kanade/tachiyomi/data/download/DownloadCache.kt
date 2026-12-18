@@ -440,18 +440,23 @@ class DownloadCache(
                 val updatedRootDir = RootDirectory(storageManager.getDownloadsDirectory())
 
                 updatedRootDir.sourceDirs = updatedRootDir.dir?.listFiles().orEmpty()
-                    .filter { it.isDirectory && !it.name.isNullOrBlank() }
+                    .filter { it.isDirectory }
                     .flatMap { dir ->
+                        val name = dir.name?.takeIf(String::isNotBlank)
+                            ?: return@flatMap emptyList<Pair<Long, SourceDirectory>>()
                         val sourceDir = SourceDirectory(dir)
-                        sourceIdsByDirName[dir.name!!.lowercase()].orEmpty().map { it to sourceDir }
+                        sourceIdsByDirName[name.lowercase()].orEmpty().map { it to sourceDir }
                     }
                     .toMap()
 
                 updatedRootDir.sourceDirs.values.distinct().map { sourceDir ->
                     async {
                         sourceDir.mangaDirs = sourceDir.dir?.listFiles().orEmpty()
-                            .filter { it.isDirectory && !it.name.isNullOrBlank() }
-                            .associate { it.name!! to MangaDirectory(it) }
+                            .filter { it.isDirectory }
+                            .mapNotNull { dir ->
+                                dir.name?.takeIf(String::isNotBlank)?.let { it to MangaDirectory(dir) }
+                            }
+                            .toMap()
 
                         sourceDir.mangaDirs.values.forEach { mangaDir ->
                             val chapterDirs = mangaDir.dir?.listFiles().orEmpty()
