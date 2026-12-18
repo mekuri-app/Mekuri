@@ -298,4 +298,13 @@
     <string name="custom_source_empty">No custom sources yet</string>
     <string name="custom_source_enabled">Enable this source</string>
     <string name="custom_source_test">Test catalog</string>
+    <string name="custom_source_sample_page_url">Same-origin sample page URL</string>
+    <string name="custom_source_pick_selector">Pick</string>
+    <string name="custom_source_analyze_page">Analyze page</string>
+    <string name="custom_source_analyzing">Analyzing page…</string>
+    <string name="custom_source_selector_pick_title">Choose a CSS selector</string>
+    <string name="custom_source_selector_url_help">After confirming the site terms above, analyze an HTTPS page on this source's host. Page scripts are never run; only bounded CSS selector suggestions are shown.</string>
+    <string name="custom_source_selector_match_count">%1$d matches · &lt;%2$s&gt;</string>
+    <string name="custom_source_selector_empty">No selector suggestions yet. Analyze a sample page on the configured source host.</string>
+    <string name="custom_source_selector_selected">Selector added to the selected field. Review it and test the source before saving.</string>
 </resources>

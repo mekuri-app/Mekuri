@@ -16,6 +16,7 @@ upstream history, see [Komikku's changelog](.github/UPSTREAM_CHANGELOG.md).
 - Restore the selected launcher icon from preferences after backup restoration or package updates.
 - Isolate custom-source requests from app cookies, redirects, system proxies, and non-public DNS addresses, with bounded definitions and low request rates.
 - Add persistent per-source enable controls and catalog-to-page-list diagnostics for custom source configurations.
+- Suggest bounded CSS selectors from same-origin sample pages, with text previews and no execution of site scripts.
 - Bound concurrent metadata and chapter fetches triggered by bulk library additions.
 - Enable Komga, Kavita, and Suwayomi tracker searches through their installed reading-source catalogs, isolating per-source failures.
 - Build and ABI-verify all five release APKs in CI, with install/cold-launch smoke checks on x86_64 and 32-bit x86 emulators.

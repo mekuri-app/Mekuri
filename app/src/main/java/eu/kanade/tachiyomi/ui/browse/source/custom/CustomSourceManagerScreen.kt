@@ -2,13 +2,16 @@ package eu.kanade.tachiyomi.ui.browse.source.custom
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -37,6 +40,7 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.source.custom.CustomHtmlSource
 import eu.kanade.tachiyomi.source.custom.CustomSourceConfig
+import eu.kanade.tachiyomi.source.custom.CustomSourceSelectorCandidate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -347,6 +351,19 @@ class CustomSourceManagerScreen : Screen() {
         var config by remember(initial) { mutableStateOf(initial) }
         var permissionConfirmed by remember(initial) { mutableStateOf(false) }
         var saveError by remember(initial) { mutableStateOf<String?>(null) }
+        var samplePageUrl by remember(initial) {
+            mutableStateOf(
+                initial.popularPath
+                    .replace("{page}", "1")
+                    .replace("{query}", "sample"),
+            )
+        }
+        var selectorTarget by remember(initial) { mutableStateOf<SelectorTarget?>(null) }
+        var selectorCandidates by remember(initial) { mutableStateOf<List<CustomSourceSelectorCandidate>>(emptyList()) }
+        var selectorApplied by remember(initial) { mutableStateOf(false) }
+        var isAnalyzing by remember(initial) { mutableStateOf(false) }
+        var analysisError by remember(initial) { mutableStateOf<String?>(null) }
+        val scope = rememberCoroutineScope()
         val errors = remember(config) { config.validate() }
         AlertDialog(
             onDismissRequest = onDismiss,
@@ -366,27 +383,109 @@ class CustomSourceManagerScreen : Screen() {
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
+                    ConfigField(KMR.strings.custom_source_sample_page_url, samplePageUrl) { samplePageUrl = it }
+                    Text(
+                        stringResource(KMR.strings.custom_source_selector_url_help),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    if (selectorApplied) {
+                        Text(
+                            stringResource(KMR.strings.custom_source_selector_selected),
+                            color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                     ConfigField(KMR.strings.custom_source_name, config.name) { config = config.copy(name = it) }
                     ConfigField(KMR.strings.custom_source_language, config.lang) { config = config.copy(lang = it) }
                     ConfigField(KMR.strings.custom_source_base_url, config.baseUrl) { config = config.copy(baseUrl = it) }
                     ConfigField(KMR.strings.custom_source_popular_path, config.popularPath) { config = config.copy(popularPath = it) }
                     ConfigField(KMR.strings.custom_source_search_path, config.searchPath) { config = config.copy(searchPath = it) }
                     ConfigField(KMR.strings.custom_source_latest_path, config.latestPath) { config = config.copy(latestPath = it) }
-                    ConfigField(KMR.strings.custom_source_manga_list_selector, config.mangaListSelector) { config = config.copy(mangaListSelector = it) }
-                    ConfigField(KMR.strings.custom_source_manga_title_selector, config.mangaTitleSelector) { config = config.copy(mangaTitleSelector = it) }
-                    ConfigField(KMR.strings.custom_source_manga_url_selector, config.mangaUrlSelector) { config = config.copy(mangaUrlSelector = it) }
-                    ConfigField(KMR.strings.custom_source_cover_selector, config.mangaCoverSelector) { config = config.copy(mangaCoverSelector = it) }
+                    SelectorConfigField(
+                        label = KMR.strings.custom_source_manga_list_selector,
+                        value = config.mangaListSelector,
+                        onValueChange = { config = config.copy(mangaListSelector = it) },
+                        onPick = { selectorTarget = SelectorTarget.MANGA_LIST },
+                    )
+                    SelectorConfigField(
+                        label = KMR.strings.custom_source_manga_title_selector,
+                        value = config.mangaTitleSelector,
+                        onValueChange = { config = config.copy(mangaTitleSelector = it) },
+                        onPick = { selectorTarget = SelectorTarget.MANGA_TITLE },
+                    )
+                    SelectorConfigField(
+                        label = KMR.strings.custom_source_manga_url_selector,
+                        value = config.mangaUrlSelector,
+                        onValueChange = { config = config.copy(mangaUrlSelector = it) },
+                        onPick = { selectorTarget = SelectorTarget.MANGA_URL },
+                    )
+                    SelectorConfigField(
+                        label = KMR.strings.custom_source_cover_selector,
+                        value = config.mangaCoverSelector,
+                        onValueChange = { config = config.copy(mangaCoverSelector = it) },
+                        onPick = { selectorTarget = SelectorTarget.COVER },
+                    )
                     ConfigField(KMR.strings.custom_source_cover_attribute, config.mangaCoverAttribute) { config = config.copy(mangaCoverAttribute = it) }
-                    ConfigField(KMR.strings.custom_source_next_selector, config.nextPageSelector) { config = config.copy(nextPageSelector = it) }
-                    ConfigField(KMR.strings.custom_source_details_title_selector, config.detailTitleSelector) { config = config.copy(detailTitleSelector = it) }
-                    ConfigField(KMR.strings.custom_source_description_selector, config.descriptionSelector) { config = config.copy(descriptionSelector = it) }
-                    ConfigField(KMR.strings.custom_source_author_selector, config.authorSelector) { config = config.copy(authorSelector = it) }
-                    ConfigField(KMR.strings.custom_source_artist_selector, config.artistSelector) { config = config.copy(artistSelector = it) }
-                    ConfigField(KMR.strings.custom_source_genre_selector, config.genreSelector) { config = config.copy(genreSelector = it) }
-                    ConfigField(KMR.strings.custom_source_chapter_list_selector, config.chapterListSelector) { config = config.copy(chapterListSelector = it) }
-                    ConfigField(KMR.strings.custom_source_chapter_title_selector, config.chapterTitleSelector) { config = config.copy(chapterTitleSelector = it) }
-                    ConfigField(KMR.strings.custom_source_chapter_url_selector, config.chapterUrlSelector) { config = config.copy(chapterUrlSelector = it) }
-                    ConfigField(KMR.strings.custom_source_page_image_selector, config.pageImageSelector) { config = config.copy(pageImageSelector = it) }
+                    SelectorConfigField(
+                        label = KMR.strings.custom_source_next_selector,
+                        value = config.nextPageSelector,
+                        onValueChange = { config = config.copy(nextPageSelector = it) },
+                        onPick = { selectorTarget = SelectorTarget.NEXT_PAGE },
+                    )
+                    SelectorConfigField(
+                        label = KMR.strings.custom_source_details_title_selector,
+                        value = config.detailTitleSelector,
+                        onValueChange = { config = config.copy(detailTitleSelector = it) },
+                        onPick = { selectorTarget = SelectorTarget.DETAIL_TITLE },
+                    )
+                    SelectorConfigField(
+                        label = KMR.strings.custom_source_description_selector,
+                        value = config.descriptionSelector,
+                        onValueChange = { config = config.copy(descriptionSelector = it) },
+                        onPick = { selectorTarget = SelectorTarget.DESCRIPTION },
+                    )
+                    SelectorConfigField(
+                        label = KMR.strings.custom_source_author_selector,
+                        value = config.authorSelector,
+                        onValueChange = { config = config.copy(authorSelector = it) },
+                        onPick = { selectorTarget = SelectorTarget.AUTHOR },
+                    )
+                    SelectorConfigField(
+                        label = KMR.strings.custom_source_artist_selector,
+                        value = config.artistSelector,
+                        onValueChange = { config = config.copy(artistSelector = it) },
+                        onPick = { selectorTarget = SelectorTarget.ARTIST },
+                    )
+                    SelectorConfigField(
+                        label = KMR.strings.custom_source_genre_selector,
+                        value = config.genreSelector,
+                        onValueChange = { config = config.copy(genreSelector = it) },
+                        onPick = { selectorTarget = SelectorTarget.GENRE },
+                    )
+                    SelectorConfigField(
+                        label = KMR.strings.custom_source_chapter_list_selector,
+                        value = config.chapterListSelector,
+                        onValueChange = { config = config.copy(chapterListSelector = it) },
+                        onPick = { selectorTarget = SelectorTarget.CHAPTER_LIST },
+                    )
+                    SelectorConfigField(
+                        label = KMR.strings.custom_source_chapter_title_selector,
+                        value = config.chapterTitleSelector,
+                        onValueChange = { config = config.copy(chapterTitleSelector = it) },
+                        onPick = { selectorTarget = SelectorTarget.CHAPTER_TITLE },
+                    )
+                    SelectorConfigField(
+                        label = KMR.strings.custom_source_chapter_url_selector,
+                        value = config.chapterUrlSelector,
+                        onValueChange = { config = config.copy(chapterUrlSelector = it) },
+                        onPick = { selectorTarget = SelectorTarget.CHAPTER_URL },
+                    )
+                    SelectorConfigField(
+                        label = KMR.strings.custom_source_page_image_selector,
+                        value = config.pageImageSelector,
+                        onValueChange = { config = config.copy(pageImageSelector = it) },
+                        onPick = { selectorTarget = SelectorTarget.PAGE_IMAGE },
+                    )
                     ConfigField(KMR.strings.custom_source_page_image_attribute, config.pageImageAttribute) { config = config.copy(pageImageAttribute = it) }
                     ConfigField(KMR.strings.custom_source_image_hosts, config.allowedImageHosts.joinToString(",")) {
                         config = config.copy(allowedImageHosts = it.split(',').map(String::trim).filter(String::isNotBlank).toSet())
@@ -409,6 +508,100 @@ class CustomSourceManagerScreen : Screen() {
                 TextButton(onClick = onDismiss) { Text(stringResource(tachiyomi.i18n.MR.strings.action_cancel)) }
             },
         )
+
+        selectorTarget?.let { target ->
+            AlertDialog(
+                onDismissRequest = { selectorTarget = null },
+                title = {
+                    Text(
+                        stringResource(KMR.strings.custom_source_selector_pick_title) +
+                            " · " + stringResource(target.label),
+                    )
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = samplePageUrl,
+                            onValueChange = { samplePageUrl = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text(stringResource(KMR.strings.custom_source_sample_page_url)) },
+                            singleLine = true,
+                        )
+                        Button(
+                            enabled = permissionConfirmed && !isAnalyzing && config.baseUrl.isNotBlank() && samplePageUrl.isNotBlank(),
+                            onClick = {
+                                scope.launch {
+                                    isAnalyzing = true
+                                    analysisError = null
+                                    selectorCandidates = emptyList()
+                                    try {
+                                        selectorCandidates = CustomHtmlSource(config).analyzeSelectors(samplePageUrl)
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        analysisError = e.message ?: "Page analysis failed. Check the URL and try again."
+                                    } finally {
+                                        isAnalyzing = false
+                                    }
+                                }
+                            },
+                        ) {
+                            Text(
+                                stringResource(
+                                    if (isAnalyzing) KMR.strings.custom_source_analyzing else KMR.strings.custom_source_analyze_page,
+                                ),
+                            )
+                        }
+                        analysisError?.let {
+                            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (selectorCandidates.isEmpty() && !isAnalyzing && analysisError == null) {
+                            Text(
+                                stringResource(KMR.strings.custom_source_selector_empty),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+                            items(selectorCandidates, key = { it.selector }) { candidate ->
+                                Card(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            config = target.apply(config, candidate.selector)
+                                            selectorApplied = true
+                                            selectorTarget = null
+                                            analysisError = null
+                                        },
+                                ) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Text(candidate.selector, style = MaterialTheme.typography.titleSmall)
+                                        Text(
+                                            stringResource(
+                                                KMR.strings.custom_source_selector_match_count,
+                                                candidate.matchCount,
+                                                candidate.tagName,
+                                            ),
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                        if (candidate.sampleText.isNotBlank()) {
+                                            Text(candidate.sampleText, style = MaterialTheme.typography.bodySmall)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { selectorTarget = null }) {
+                        Text(stringResource(tachiyomi.i18n.MR.strings.action_cancel))
+                    }
+                },
+            )
+        }
     }
 
     @Composable
@@ -426,6 +619,30 @@ class CustomSourceManagerScreen : Screen() {
         )
     }
 
+    @Composable
+    private fun SelectorConfigField(
+        label: StringResource,
+        value: String,
+        onValueChange: (String) -> Unit,
+        onPick: () -> Unit,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            OutlinedTextField(
+                value = value,
+                onValueChange = onValueChange,
+                modifier = Modifier.weight(1f),
+                label = { Text(stringResource(label)) },
+                singleLine = true,
+            )
+            TextButton(onClick = onPick) {
+                Text(stringResource(KMR.strings.custom_source_pick_selector))
+            }
+        }
+    }
+
     companion object {
         private const val MAX_IMPORT_BYTES = 1 * 1024 * 1024
         private val sourceJson = Json {
@@ -433,6 +650,40 @@ class CustomSourceManagerScreen : Screen() {
             prettyPrint = true
             encodeDefaults = true
         }
+    }
+}
+
+private enum class SelectorTarget(val label: StringResource) {
+    MANGA_LIST(KMR.strings.custom_source_manga_list_selector),
+    MANGA_TITLE(KMR.strings.custom_source_manga_title_selector),
+    MANGA_URL(KMR.strings.custom_source_manga_url_selector),
+    COVER(KMR.strings.custom_source_cover_selector),
+    NEXT_PAGE(KMR.strings.custom_source_next_selector),
+    DETAIL_TITLE(KMR.strings.custom_source_details_title_selector),
+    DESCRIPTION(KMR.strings.custom_source_description_selector),
+    AUTHOR(KMR.strings.custom_source_author_selector),
+    ARTIST(KMR.strings.custom_source_artist_selector),
+    GENRE(KMR.strings.custom_source_genre_selector),
+    CHAPTER_LIST(KMR.strings.custom_source_chapter_list_selector),
+    CHAPTER_TITLE(KMR.strings.custom_source_chapter_title_selector),
+    CHAPTER_URL(KMR.strings.custom_source_chapter_url_selector),
+    PAGE_IMAGE(KMR.strings.custom_source_page_image_selector);
+
+    fun apply(config: CustomSourceConfig, selector: String): CustomSourceConfig = when (this) {
+        MANGA_LIST -> config.copy(mangaListSelector = selector)
+        MANGA_TITLE -> config.copy(mangaTitleSelector = selector)
+        MANGA_URL -> config.copy(mangaUrlSelector = selector)
+        COVER -> config.copy(mangaCoverSelector = selector)
+        NEXT_PAGE -> config.copy(nextPageSelector = selector)
+        DETAIL_TITLE -> config.copy(detailTitleSelector = selector)
+        DESCRIPTION -> config.copy(descriptionSelector = selector)
+        AUTHOR -> config.copy(authorSelector = selector)
+        ARTIST -> config.copy(artistSelector = selector)
+        GENRE -> config.copy(genreSelector = selector)
+        CHAPTER_LIST -> config.copy(chapterListSelector = selector)
+        CHAPTER_TITLE -> config.copy(chapterTitleSelector = selector)
+        CHAPTER_URL -> config.copy(chapterUrlSelector = selector)
+        PAGE_IMAGE -> config.copy(pageImageSelector = selector)
     }
 }
 

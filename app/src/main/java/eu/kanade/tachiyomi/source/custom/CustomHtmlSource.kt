@@ -62,6 +62,12 @@ class CustomHtmlSource(
             .build()
     }
 
+    /** Fetches a same-origin sample page and returns inert selector suggestions for the source editor. */
+    suspend fun analyzeSelectors(url: String): List<CustomSourceSelectorCandidate> =
+        withContext(Dispatchers.Default) {
+            CustomSourceSelectorAnalyzer.analyze(fetchDocument(url))
+        }
+
     override suspend fun getPopularManga(page: Int): MangasPage =
         parseListing(fetchDocument(expandPath(definition.popularPath, page)))
 
