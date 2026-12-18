@@ -26,6 +26,16 @@ class ReleaseNotesTest(unittest.TestCase):
             with self.subTest(tag=tag), self.assertRaises(ValueError):
                 release_notes.notes(tag)
 
+    def test_r5_release_notes_include_major_feature_areas(self):
+        with patch.object(release_notes, "git", return_value="r1\nr2\nr3\nr4"):
+            with patch.object(release_notes.subprocess, "run") as run:
+                run.return_value.returncode = 0
+                notes = release_notes.notes("r5")
+        self.assertIn("custom HTML source manager", notes)
+        self.assertIn("offline downloads", notes)
+        self.assertIn("archive reading", notes)
+        self.assertIn("compare/r4...r5", notes)
+
     def test_missing_release_section_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "section"):
             release_notes.notes("r999")
