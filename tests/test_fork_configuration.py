@@ -57,6 +57,8 @@ class ForkConfigurationTest(unittest.TestCase):
         self.assertIn("declarative HTML source definition", config)
         self.assertIn("followRedirects(false)", runtime)
         self.assertIn("CookieJar.NO_COOKIES", runtime)
+        self.assertIn("Proxy.NO_PROXY", runtime)
+        self.assertIn("isSixToFour", runtime)
         self.assertIn("OkHttpClient.Builder()", runtime)
         self.assertNotIn("network.client.newBuilder()", runtime)
         self.assertIn("Dns { hostname -> resolvePublicHost(hostname) }", runtime)

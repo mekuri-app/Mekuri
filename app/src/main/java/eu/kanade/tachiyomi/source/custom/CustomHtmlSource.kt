@@ -28,6 +28,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.net.Inet4Address
 import java.net.InetAddress
+import java.net.Proxy
 import java.net.URI
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
@@ -54,6 +55,7 @@ class CustomHtmlSource(
             .cookieJar(CookieJar.NO_COOKIES)
             .followRedirects(false)
             .followSslRedirects(false)
+            .proxy(Proxy.NO_PROXY)
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .callTimeout(120, TimeUnit.SECONDS)
@@ -257,9 +259,16 @@ class CustomHtmlSource(
     private fun InetAddress.isPublicInternetAddress(): Boolean {
         if (isAnyLocalAddress || isLoopbackAddress || isLinkLocalAddress || isSiteLocalAddress || isMulticastAddress) return false
         if (this !is Inet4Address) {
-            val first = address.first().toInt() and 0xff
-            // Only global unicast IPv6 addresses are accepted; documentation space is excluded.
-            return first in 0x20..0x3f && !(first == 0x20 && (address[1].toInt() and 0xff) == 0x01 && (address[2].toInt() and 0xff) == 0x0d && (address[3].toInt() and 0xff) == 0xb8)
+            val bytes = address.map { it.toInt() and 0xff }
+            val first = bytes[0]
+            val second = bytes[1]
+            val isReserved2001 = first == 0x20 && second == 0x01 && bytes[2] == 0 && bytes[3] <= 1
+            val isDocumentation =
+                (first == 0x20 && second == 0x01 && bytes[2] == 0x0d && bytes[3] == 0xb8) ||
+                    (first == 0x3f && second == 0xff && (bytes[2] and 0xf0) == 0)
+            val isSixToFour = first == 0x20 && second == 0x02
+            // Only global unicast IPv6 is accepted; special, documentation, and 6to4 ranges are excluded.
+            return first in 0x20..0x3f && !isReserved2001 && !isDocumentation && !isSixToFour
         }
         val bytes = address.map { it.toInt() and 0xff }
         val first = bytes[0]
@@ -271,6 +280,7 @@ class CustomHtmlSource(
             first == 172 && second in 16..31 -> false
             first == 192 && (second == 0 || second == 168) -> false
             first == 198 && second in 18..19 -> false
+            first == 192 && second == 88 && bytes[2] == 99 -> false
             first == 198 && second == 51 && bytes[2] == 100 -> false
             first == 203 && second == 0 && bytes[2] == 113 -> false
             else -> true
