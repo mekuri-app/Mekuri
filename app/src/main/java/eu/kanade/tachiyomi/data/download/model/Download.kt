@@ -24,15 +24,15 @@ data class Download(
     val manga: Manga,
     val chapter: Chapter,
 ) {
-    private val _pagesFlow = MutableStateFlow<List<Page>?>(null)
+    private val _pages = MutableStateFlow<List<Page>?>(null)
 
     var pages: List<Page>?
-        get() = _pagesFlow.value
+        get() = _pages.value
         set(value) {
-            _pagesFlow.value = value
+            _pages.value = value
         }
 
-    suspend fun awaitPages(): List<Page> = _pagesFlow.filterNotNull().first()
+    suspend fun awaitPages(): List<Page> = _pages.filterNotNull().first()
 
     val totalProgress: Int
         get() = pages?.sumOf(Page::progress) ?: 0
