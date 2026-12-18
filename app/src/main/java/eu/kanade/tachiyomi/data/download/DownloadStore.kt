@@ -108,8 +108,10 @@ class DownloadStore(
             }
         }
 
-        // Clear the store, downloads will be added again immediately.
-        clear()
+        // Do not clear the store here. Entries whose manga, chapter, or source cannot currently
+        // be resolved must survive this restore attempt so a transient database/source issue does
+        // not silently discard the user's queued downloads. Successfully restored entries are
+        // rewritten with the current queue when Downloader adds them.
         return downloads
     }
 

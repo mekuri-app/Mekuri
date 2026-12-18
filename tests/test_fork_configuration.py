@@ -172,6 +172,10 @@ class ForkConfigurationTest(unittest.TestCase):
         page_loader = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/reader/loader/DownloadPageLoader.kt")
         self.assertIn("downloaded_page_unavailable", page_loader)
         self.assertNotIn("openInputStream(page.uri ?: Uri.EMPTY)!!", page_loader)
+        store = self.text("app/src/main/java/eu/kanade/tachiyomi/data/download/DownloadStore.kt")
+        restore = store.split("fun restore(): List<Download>", 1)[1].split("/**\n     * Converts", 1)[0]
+        self.assertIn("survive this restore attempt", restore)
+        self.assertNotIn("clear()", restore)
 
     def test_bulk_favorite_remote_updates_are_bounded(self):
         screen_model = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/browse/BulkFavoriteScreenModel.kt")
