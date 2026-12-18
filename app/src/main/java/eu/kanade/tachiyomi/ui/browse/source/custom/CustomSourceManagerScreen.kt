@@ -668,11 +668,11 @@ class CustomSourceManagerScreen : Screen() {
                         }
                         if (
                             !showVisualPreview &&
-                                selectorCandidates.isEmpty() &&
-                                !isAnalyzing &&
-                                !isLoadingVisualPreview &&
-                                analysisError == null &&
-                                visualError == null
+                            selectorCandidates.isEmpty() &&
+                            !isAnalyzing &&
+                            !isLoadingVisualPreview &&
+                            analysisError == null &&
+                            visualError == null
                         ) {
                             Text(
                                 stringResource(KMR.strings.custom_source_selector_empty),
