@@ -253,6 +253,14 @@
     <string name="app_icon_default">Mekuri dark</string>
     <string name="app_icon_ink">Ink</string>
     <string name="app_icon_paper">Paper</string>
+    <string name="pref_splash_appearance">Startup background</string>
+    <string name="pref_splash_appearance_summary">Choose the color shown during the launch transition.</string>
+    <string name="pref_splash_appearance_auto">Match app appearance</string>
+    <string name="pref_splash_appearance_dark">Dark</string>
+    <string name="pref_splash_appearance_light">Light</string>
+    <string name="pref_splash_appearance_custom">Custom color</string>
+    <string name="pref_splash_background_color">Startup background color</string>
+    <string name="pref_splash_background_color_summary">Choose a custom color for the launch transition.</string>
     <string name="discovery_preferences">Discovery providers</string>
     <string name="discovery_preferences_summary">Choose which catalog providers are searched and which one appears first.</string>
     <string name="discovery_default_provider">Default discovery provider</string>

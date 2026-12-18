@@ -8,7 +8,7 @@ upstream history, see [Komikku's changelog](.github/UPSTREAM_CHANGELOG.md).
 ### New
 - Add declarative custom HTML sources with a manager for editing definitions and importing or exporting JSON backups.
 - Add selectable Ink and Paper launcher themes alongside Mekuri's default icon.
-- Animate the white launch screen into Mekuri's dark brand color, or the user's selected custom theme color.
+- Animate the launch screen into the user's chosen startup surface: match the app theme, select dark or light, or choose a custom background color.
 
 ### Improve
 - Route tracker catalog search results to configured manga sources so users can open matching titles directly.

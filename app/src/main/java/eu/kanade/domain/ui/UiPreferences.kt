@@ -5,6 +5,7 @@ import com.materialkolor.PaletteStyle
 import eu.kanade.domain.ui.model.AppIcon
 import eu.kanade.domain.ui.model.AppTheme
 import eu.kanade.domain.ui.model.DiscoveryProvider
+import eu.kanade.domain.ui.model.SplashAppearance
 import eu.kanade.domain.ui.model.TabletUiMode
 import eu.kanade.domain.ui.model.ThemeMode
 import tachiyomi.core.common.preference.Preference
@@ -26,6 +27,13 @@ class UiPreferences(
     )
 
     val appIcon: Preference<AppIcon> = preferenceStore.getEnum("pref_app_icon", AppIcon.DEFAULT)
+
+    val splashAppearance: Preference<SplashAppearance> = preferenceStore.getEnum(
+        "pref_splash_appearance",
+        SplashAppearance.AUTO,
+    )
+
+    val splashColor: Preference<Int> = preferenceStore.getInt("pref_splash_color", 0xFF08090B.toInt())
 
     val discoveryProviders: Preference<Set<String>> = preferenceStore.getStringSet(
         "pref_discovery_providers",

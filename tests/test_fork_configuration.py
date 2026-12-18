@@ -33,6 +33,17 @@ class ForkConfigurationTest(unittest.TestCase):
         ):
             self.assertIn('<color name="splash">#FFFFFFFF</color>', self.text(path))
 
+    def test_splash_background_is_user_configurable(self):
+        prefs = self.text("app/src/main/java/eu/kanade/domain/ui/UiPreferences.kt")
+        activity = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/main/MainActivity.kt")
+        settings = self.text("app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsAppearanceScreen.kt")
+        self.assertIn('preferenceStore.getEnum(\n        "pref_splash_appearance"', prefs)
+        self.assertIn('preferenceStore.getInt("pref_splash_color"', prefs)
+        for mode in ("AUTO", "DARK", "LIGHT", "CUSTOM"):
+            self.assertIn(f"SplashAppearance.{mode}", activity)
+        self.assertIn("pref_splash_appearance", settings)
+        self.assertIn("SplashBackgroundColorPickerScreen", settings)
+
     def test_launcher_variants_use_mekuri_mark(self):
         ns = {"android": "http://schemas.android.com/apk/res/android"}
         foregrounds = []

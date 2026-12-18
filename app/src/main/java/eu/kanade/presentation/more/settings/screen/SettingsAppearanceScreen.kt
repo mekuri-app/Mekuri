@@ -17,12 +17,14 @@ import eu.kanade.core.preference.asState
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.AppIcon
 import eu.kanade.domain.ui.model.AppTheme
+import eu.kanade.domain.ui.model.SplashAppearance
 import eu.kanade.domain.ui.model.TabletUiMode
 import eu.kanade.domain.ui.model.ThemeMode
 import eu.kanade.domain.ui.model.setAppCompatDelegateThemeMode
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.screen.appearance.AppCustomThemeColorPickerScreen
 import eu.kanade.presentation.more.settings.screen.appearance.AppLanguageScreen
+import eu.kanade.presentation.more.settings.screen.appearance.SplashBackgroundColorPickerScreen
 import eu.kanade.presentation.more.settings.widget.AppThemeModePreferenceWidget
 import eu.kanade.presentation.more.settings.widget.AppThemePreferenceWidget
 import eu.kanade.tachiyomi.ui.main.AppIconManager
@@ -76,6 +78,7 @@ object SettingsAppearanceScreen : SearchableSettings {
 
         val appThemePref = uiPreferences.appTheme
         val appTheme by appThemePref.collectAsState()
+        val splashAppearance by uiPreferences.splashAppearance.collectAsState()
 
         val amoledPref = uiPreferences.themeDarkAmoled
         val amoled by amoledPref.collectAsState()
@@ -122,6 +125,27 @@ object SettingsAppearanceScreen : SearchableSettings {
                         AppIconManager.apply(context, it)
                         true
                     },
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = uiPreferences.splashAppearance,
+                    entries = SplashAppearance.entries.associateWith {
+                        stringResource(
+                            when (it) {
+                                SplashAppearance.AUTO -> KMR.strings.pref_splash_appearance_auto
+                                SplashAppearance.DARK -> KMR.strings.pref_splash_appearance_dark
+                                SplashAppearance.LIGHT -> KMR.strings.pref_splash_appearance_light
+                                SplashAppearance.CUSTOM -> KMR.strings.pref_splash_appearance_custom
+                            },
+                        )
+                    }.toImmutableMap(),
+                    title = stringResource(KMR.strings.pref_splash_appearance),
+                    subtitle = stringResource(KMR.strings.pref_splash_appearance_summary),
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(KMR.strings.pref_splash_background_color),
+                    subtitle = stringResource(KMR.strings.pref_splash_background_color_summary),
+                    enabled = splashAppearance == SplashAppearance.CUSTOM,
+                    onClick = { navigator.push(SplashBackgroundColorPickerScreen()) },
                 ),
                 Preference.PreferenceItem.ListPreference(
                     preference = uiPreferences.customThemeStyle,

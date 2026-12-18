@@ -63,6 +63,8 @@ import eu.kanade.domain.source.interactor.GetIncognitoState
 import eu.kanade.domain.sync.SyncPreferences
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.AppTheme
+import eu.kanade.domain.ui.model.SplashAppearance
+import eu.kanade.domain.ui.model.ThemeMode
 import eu.kanade.presentation.components.AppStateBanners
 import eu.kanade.presentation.components.DownloadedOnlyBannerBackgroundColor
 import eu.kanade.presentation.components.IncognitoModeBannerBackgroundColor
@@ -104,6 +106,7 @@ import eu.kanade.tachiyomi.ui.more.WhatsNewScreen
 import eu.kanade.tachiyomi.util.system.dpToPx
 import eu.kanade.tachiyomi.util.system.isDebugBuildType
 import eu.kanade.tachiyomi.util.system.isNavigationBarNeedsScrim
+import eu.kanade.tachiyomi.util.system.isNightMode
 import eu.kanade.tachiyomi.util.system.isPreviewBuildType
 import eu.kanade.tachiyomi.util.system.isReleaseBuildType
 import eu.kanade.tachiyomi.util.system.updaterEnabled
@@ -662,7 +665,7 @@ class MainActivity : BaseActivity() {
     }
 
     /**
-     * Transitions the light Mekuri launch screen into the app's dark brand surface, then reveals the ready screen.
+     * Transitions the launch screen into the configured startup surface, then reveals the ready screen.
      * On pre-Android 12 devices, system bars are transparent so the transition covers the full display.
      */
     @Suppress("Deprecation")
@@ -670,10 +673,20 @@ class MainActivity : BaseActivity() {
         val root = findViewById<View>(android.R.id.content)
         if (splashScreen == null) return
         val uiPreferences: UiPreferences = Injekt.get()
-        val brandColor = if (uiPreferences.appTheme.get() == AppTheme.CUSTOM) {
-            uiPreferences.colorTheme.get()
-        } else {
-            Color.rgb(8, 9, 11)
+        val brandColor = when (uiPreferences.splashAppearance.get()) {
+            SplashAppearance.AUTO -> if (uiPreferences.appTheme.get() == AppTheme.CUSTOM) {
+                uiPreferences.colorTheme.get()
+            } else {
+                val isDark = when (uiPreferences.themeMode.get()) {
+                    ThemeMode.LIGHT -> false
+                    ThemeMode.DARK -> true
+                    ThemeMode.SYSTEM -> applicationContext.isNightMode()
+                }
+                if (isDark) Color.rgb(8, 9, 11) else Color.WHITE
+            }
+            SplashAppearance.DARK -> Color.rgb(8, 9, 11)
+            SplashAppearance.LIGHT -> Color.WHITE
+            SplashAppearance.CUSTOM -> uiPreferences.splashColor.get()
         }
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
