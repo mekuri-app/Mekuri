@@ -21,6 +21,18 @@ class ForkConfigurationTest(unittest.TestCase):
         root = ET.parse(ROOT / "app/src/main/res/values/strings.xml").getroot()
         self.assertEqual(root.find("string[@name='app_name']").text, "Mekuri")
 
+    def test_splash_transitions_from_white_to_selected_brand_color(self):
+        activity = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/main/MainActivity.kt")
+        self.assertIn("ValueAnimator.ofArgb(Color.WHITE, brandColor)", activity)
+        self.assertIn("uiPreferences.colorTheme.get()", activity)
+        self.assertIn("SPLASH_BRAND_TRANSITION_DURATION = 420L", activity)
+        self.assertIn("ic_launcher_foreground_black", self.text("app/src/main/res/drawable/ic_splash.xml"))
+        for path in (
+            "presentation-core/src/main/res/values/colors.xml",
+            "presentation-core/src/main/res/values-night/colors.xml",
+        ):
+            self.assertIn('<color name="splash">#FFFFFFFF</color>', self.text(path))
+
     def test_launcher_variants_use_mekuri_mark(self):
         ns = {"android": "http://schemas.android.com/apk/res/android"}
         foregrounds = []
