@@ -24,6 +24,7 @@ for variant in "$@"; do
         universal) required_abi='' ;;
         *) fail "Unsupported requested variant ${variant}" ;;
     esac
+    stage="checking device support for $variant ABI"
     if [[ -n $required_abi && ",$abis," != *",$required_abi,"* ]]; then
         fail "The emulator does not advertise ABI ${required_abi}"
     fi

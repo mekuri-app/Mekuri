@@ -68,10 +68,10 @@ class ForkConfigurationTest(unittest.TestCase):
         release = self.text(".github/workflows/mekka-release.yml")
         self.assertIn("${{ runner.temp }}/mekka-release/*.apk", release)
         ci = self.text(".github/workflows/mekka-ci.yml")
-        self.assertIn("arm64-release-install-smoke:", ci)
         self.assertIn("x86_64-release-install-smoke:", ci)
-        self.assertIn("arm64-v8a armeabi-v7a universal", ci)
-        self.assertIn("x86_64 x86 universal", ci)
+        self.assertIn("x86-32-release-install-smoke:", ci)
+        self.assertIn("arm64-v8a x86_64 universal", ci)
+        self.assertIn("armeabi-v7a x86 universal", ci)
 
     def test_updater_targets_mekka_not_upstream(self):
         source = self.text("app/src/main/java/eu/kanade/tachiyomi/data/updater/AppUpdateChecker.kt")
