@@ -36,9 +36,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.DiscoveryProvider
+import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.track.components.TrackLogoIcon
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.data.track.Tracker
