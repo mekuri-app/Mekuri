@@ -106,7 +106,7 @@ class Suwayomi(id: Long) : BaseTracker(id, "Suwayomi"), EnhancedTracker {
 
     // KMK -->
     override fun getAcceptedSources(): Set<Long> = SUWAYOMI_IDS
-        // KMK <--
+    // KMK <--
 
     override suspend fun match(manga: DomainManga): TrackSearch? =
         try {
@@ -146,5 +146,5 @@ class Suwayomi(id: Long) : BaseTracker(id, "Suwayomi"), EnhancedTracker {
 
     // KMK -->
     override fun hasNotStartedReading(status: Long): Boolean = status == UNREAD
-        // KMK <--
+    // KMK <--
 }
