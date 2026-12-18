@@ -102,6 +102,8 @@ class ForkConfigurationTest(unittest.TestCase):
         self.assertIn("SelectorConfigField", screen)
         self.assertIn("target.apply(config, candidate.selector)", screen)
         self.assertIn("autoDetectCatalog(samplePageUrl)", screen)
+        self.assertIn("showAdvancedFields", screen)
+        self.assertIn("custom_source_builder_advanced_mode", screen)
         self.assertIn("CustomSourceAutoAnalyzer.analyze(fetchDocument(url))", runtime)
         auto_analyzer = self.text("app/src/main/java/eu/kanade/tachiyomi/source/custom/CustomSourceAutoAnalyzer.kt")
         self.assertIn("MIN_MATCHING_CARDS = 2", auto_analyzer)

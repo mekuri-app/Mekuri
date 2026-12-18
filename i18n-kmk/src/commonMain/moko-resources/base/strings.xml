@@ -317,4 +317,6 @@
     <string name="custom_source_auto_detecting">Detecting catalog selectors…</string>
     <string name="custom_source_auto_detect_success">Detected %1$d repeated cards and %2$d selector fields. Review them; details and chapter selectors still need their own sample pages.</string>
     <string name="custom_source_auto_detect_none">No consistent catalog card pattern was found. Enter selectors manually or use Pick on individual fields.</string>
+    <string name="custom_source_builder_advanced_mode">Show advanced detail and chapter fields</string>
+    <string name="custom_source_builder_basic_mode">Hide advanced fields</string>
 </resources>

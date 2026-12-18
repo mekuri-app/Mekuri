@@ -368,6 +368,7 @@ class CustomSourceManagerScreen : Screen() {
         var autoDetection by remember(initial) { mutableStateOf<CustomSourceAutoDetection?>(null) }
         var noAutoDetection by remember(initial) { mutableStateOf(false) }
         var autoDetectionError by remember(initial) { mutableStateOf<String?>(null) }
+        var showAdvancedFields by remember(initial) { mutableStateOf(false) }
         var visualPreviewHtml by remember(initial) { mutableStateOf<String?>(null) }
         var isLoadingVisualPreview by remember(initial) { mutableStateOf(false) }
         var showVisualPreview by remember(initial) { mutableStateOf(false) }
@@ -524,63 +525,78 @@ class CustomSourceManagerScreen : Screen() {
                         onValueChange = { config = config.copy(nextPageSelector = it) },
                         onPick = { selectorTarget = SelectorTarget.NEXT_PAGE },
                     )
-                    SelectorConfigField(
-                        label = KMR.strings.custom_source_details_title_selector,
-                        value = config.detailTitleSelector,
-                        onValueChange = { config = config.copy(detailTitleSelector = it) },
-                        onPick = { selectorTarget = SelectorTarget.DETAIL_TITLE },
-                    )
-                    SelectorConfigField(
-                        label = KMR.strings.custom_source_description_selector,
-                        value = config.descriptionSelector,
-                        onValueChange = { config = config.copy(descriptionSelector = it) },
-                        onPick = { selectorTarget = SelectorTarget.DESCRIPTION },
-                    )
-                    SelectorConfigField(
-                        label = KMR.strings.custom_source_author_selector,
-                        value = config.authorSelector,
-                        onValueChange = { config = config.copy(authorSelector = it) },
-                        onPick = { selectorTarget = SelectorTarget.AUTHOR },
-                    )
-                    SelectorConfigField(
-                        label = KMR.strings.custom_source_artist_selector,
-                        value = config.artistSelector,
-                        onValueChange = { config = config.copy(artistSelector = it) },
-                        onPick = { selectorTarget = SelectorTarget.ARTIST },
-                    )
-                    SelectorConfigField(
-                        label = KMR.strings.custom_source_genre_selector,
-                        value = config.genreSelector,
-                        onValueChange = { config = config.copy(genreSelector = it) },
-                        onPick = { selectorTarget = SelectorTarget.GENRE },
-                    )
-                    SelectorConfigField(
-                        label = KMR.strings.custom_source_chapter_list_selector,
-                        value = config.chapterListSelector,
-                        onValueChange = { config = config.copy(chapterListSelector = it) },
-                        onPick = { selectorTarget = SelectorTarget.CHAPTER_LIST },
-                    )
-                    SelectorConfigField(
-                        label = KMR.strings.custom_source_chapter_title_selector,
-                        value = config.chapterTitleSelector,
-                        onValueChange = { config = config.copy(chapterTitleSelector = it) },
-                        onPick = { selectorTarget = SelectorTarget.CHAPTER_TITLE },
-                    )
-                    SelectorConfigField(
-                        label = KMR.strings.custom_source_chapter_url_selector,
-                        value = config.chapterUrlSelector,
-                        onValueChange = { config = config.copy(chapterUrlSelector = it) },
-                        onPick = { selectorTarget = SelectorTarget.CHAPTER_URL },
-                    )
-                    SelectorConfigField(
-                        label = KMR.strings.custom_source_page_image_selector,
-                        value = config.pageImageSelector,
-                        onValueChange = { config = config.copy(pageImageSelector = it) },
-                        onPick = { selectorTarget = SelectorTarget.PAGE_IMAGE },
-                    )
-                    ConfigField(KMR.strings.custom_source_page_image_attribute, config.pageImageAttribute) { config = config.copy(pageImageAttribute = it) }
-                    ConfigField(KMR.strings.custom_source_image_hosts, config.allowedImageHosts.joinToString(",")) {
-                        config = config.copy(allowedImageHosts = it.split(',').map(String::trim).filter(String::isNotBlank).toSet())
+                    TextButton(onClick = { showAdvancedFields = !showAdvancedFields }) {
+                        Text(
+                            stringResource(
+                                if (showAdvancedFields) {
+                                    KMR.strings.custom_source_builder_basic_mode
+                                } else {
+                                    KMR.strings.custom_source_builder_advanced_mode
+                                },
+                            ),
+                        )
+                    }
+                    if (showAdvancedFields) {
+                        SelectorConfigField(
+                            label = KMR.strings.custom_source_details_title_selector,
+                            value = config.detailTitleSelector,
+                            onValueChange = { config = config.copy(detailTitleSelector = it) },
+                            onPick = { selectorTarget = SelectorTarget.DETAIL_TITLE },
+                        )
+                        SelectorConfigField(
+                            label = KMR.strings.custom_source_description_selector,
+                            value = config.descriptionSelector,
+                            onValueChange = { config = config.copy(descriptionSelector = it) },
+                            onPick = { selectorTarget = SelectorTarget.DESCRIPTION },
+                        )
+                        SelectorConfigField(
+                            label = KMR.strings.custom_source_author_selector,
+                            value = config.authorSelector,
+                            onValueChange = { config = config.copy(authorSelector = it) },
+                            onPick = { selectorTarget = SelectorTarget.AUTHOR },
+                        )
+                        SelectorConfigField(
+                            label = KMR.strings.custom_source_artist_selector,
+                            value = config.artistSelector,
+                            onValueChange = { config = config.copy(artistSelector = it) },
+                            onPick = { selectorTarget = SelectorTarget.ARTIST },
+                        )
+                        SelectorConfigField(
+                            label = KMR.strings.custom_source_genre_selector,
+                            value = config.genreSelector,
+                            onValueChange = { config = config.copy(genreSelector = it) },
+                            onPick = { selectorTarget = SelectorTarget.GENRE },
+                        )
+                        SelectorConfigField(
+                            label = KMR.strings.custom_source_chapter_list_selector,
+                            value = config.chapterListSelector,
+                            onValueChange = { config = config.copy(chapterListSelector = it) },
+                            onPick = { selectorTarget = SelectorTarget.CHAPTER_LIST },
+                        )
+                        SelectorConfigField(
+                            label = KMR.strings.custom_source_chapter_title_selector,
+                            value = config.chapterTitleSelector,
+                            onValueChange = { config = config.copy(chapterTitleSelector = it) },
+                            onPick = { selectorTarget = SelectorTarget.CHAPTER_TITLE },
+                        )
+                        SelectorConfigField(
+                            label = KMR.strings.custom_source_chapter_url_selector,
+                            value = config.chapterUrlSelector,
+                            onValueChange = { config = config.copy(chapterUrlSelector = it) },
+                            onPick = { selectorTarget = SelectorTarget.CHAPTER_URL },
+                        )
+                        SelectorConfigField(
+                            label = KMR.strings.custom_source_page_image_selector,
+                            value = config.pageImageSelector,
+                            onValueChange = { config = config.copy(pageImageSelector = it) },
+                            onPick = { selectorTarget = SelectorTarget.PAGE_IMAGE },
+                        )
+                        ConfigField(KMR.strings.custom_source_page_image_attribute, config.pageImageAttribute) {
+                            config = config.copy(pageImageAttribute = it)
+                        }
+                        ConfigField(KMR.strings.custom_source_image_hosts, config.allowedImageHosts.joinToString(",")) {
+                            config = config.copy(allowedImageHosts = it.split(',').map(String::trim).filter(String::isNotBlank).toSet())
+                        }
                     }
                     errors.forEach { error ->
                         Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
