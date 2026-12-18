@@ -363,8 +363,23 @@ class CustomSourceManagerScreen : Screen() {
         var selectorApplied by remember(initial) { mutableStateOf(false) }
         var isAnalyzing by remember(initial) { mutableStateOf(false) }
         var analysisError by remember(initial) { mutableStateOf<String?>(null) }
+        var visualPreviewHtml by remember(initial) { mutableStateOf<String?>(null) }
+        var isLoadingVisualPreview by remember(initial) { mutableStateOf(false) }
+        var showVisualPreview by remember(initial) { mutableStateOf(false) }
+        var visualSelection by remember(initial) { mutableStateOf<VisualSelectorResult?>(null) }
+        var visualError by remember(initial) { mutableStateOf<String?>(null) }
         val scope = rememberCoroutineScope()
+        val invalidVisualSelectorMessage = stringResource(KMR.strings.custom_source_visual_invalid)
         val errors = remember(config) { config.validate() }
+
+        fun clearPagePreview() {
+            selectorCandidates = emptyList()
+            analysisError = null
+            visualPreviewHtml = null
+            showVisualPreview = false
+            visualSelection = null
+            visualError = null
+        }
         AlertDialog(
             onDismissRequest = onDismiss,
             title = { Text(stringResource(KMR.strings.custom_source_edit)) },
@@ -383,7 +398,10 @@ class CustomSourceManagerScreen : Screen() {
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
-                    ConfigField(KMR.strings.custom_source_sample_page_url, samplePageUrl) { samplePageUrl = it }
+                    ConfigField(KMR.strings.custom_source_sample_page_url, samplePageUrl) {
+                        samplePageUrl = it
+                        clearPagePreview()
+                    }
                     Text(
                         stringResource(KMR.strings.custom_source_selector_url_help),
                         style = MaterialTheme.typography.bodySmall,
@@ -397,7 +415,10 @@ class CustomSourceManagerScreen : Screen() {
                     }
                     ConfigField(KMR.strings.custom_source_name, config.name) { config = config.copy(name = it) }
                     ConfigField(KMR.strings.custom_source_language, config.lang) { config = config.copy(lang = it) }
-                    ConfigField(KMR.strings.custom_source_base_url, config.baseUrl) { config = config.copy(baseUrl = it) }
+                    ConfigField(KMR.strings.custom_source_base_url, config.baseUrl) {
+                        config = config.copy(baseUrl = it)
+                        clearPagePreview()
+                    }
                     ConfigField(KMR.strings.custom_source_popular_path, config.popularPath) { config = config.copy(popularPath = it) }
                     ConfigField(KMR.strings.custom_source_search_path, config.searchPath) { config = config.copy(searchPath = it) }
                     ConfigField(KMR.strings.custom_source_latest_path, config.latestPath) { config = config.copy(latestPath = it) }
@@ -522,47 +543,138 @@ class CustomSourceManagerScreen : Screen() {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = samplePageUrl,
-                            onValueChange = { samplePageUrl = it },
+                            onValueChange = {
+                                samplePageUrl = it
+                                clearPagePreview()
+                            },
                             modifier = Modifier.fillMaxWidth(),
                             label = { Text(stringResource(KMR.strings.custom_source_sample_page_url)) },
                             singleLine = true,
                         )
-                        Button(
-                            enabled = permissionConfirmed && !isAnalyzing && config.baseUrl.isNotBlank() && samplePageUrl.isNotBlank(),
-                            onClick = {
-                                scope.launch {
-                                    isAnalyzing = true
-                                    analysisError = null
-                                    selectorCandidates = emptyList()
-                                    try {
-                                        selectorCandidates = CustomHtmlSource(config).analyzeSelectors(samplePageUrl)
-                                    } catch (e: CancellationException) {
-                                        throw e
-                                    } catch (e: Exception) {
-                                        analysisError = e.message ?: "Page analysis failed. Check the URL and try again."
-                                    } finally {
-                                        isAnalyzing = false
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Button(
+                                modifier = Modifier.weight(1f),
+                                enabled = permissionConfirmed && !isAnalyzing && !isLoadingVisualPreview &&
+                                    config.baseUrl.isNotBlank() && samplePageUrl.isNotBlank(),
+                                onClick = {
+                                    scope.launch {
+                                        isAnalyzing = true
+                                        analysisError = null
+                                        showVisualPreview = false
+                                        visualPreviewHtml = null
+                                        visualSelection = null
+                                        visualError = null
+                                        selectorCandidates = emptyList()
+                                        try {
+                                            selectorCandidates = CustomHtmlSource(config).analyzeSelectors(samplePageUrl)
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            analysisError = e.message ?: "Page analysis failed. Check the URL and try again."
+                                        } finally {
+                                            isAnalyzing = false
+                                        }
                                     }
-                                }
-                            },
-                        ) {
+                                },
+                            ) {
+                                Text(
+                                    stringResource(
+                                        if (isAnalyzing) KMR.strings.custom_source_analyzing else KMR.strings.custom_source_analyze_page,
+                                    ),
+                                )
+                            }
+                            TextButton(
+                                enabled = permissionConfirmed && !isAnalyzing && !isLoadingVisualPreview &&
+                                    config.baseUrl.isNotBlank() && samplePageUrl.isNotBlank(),
+                                onClick = {
+                                    scope.launch {
+                                        isLoadingVisualPreview = true
+                                        visualError = null
+                                        visualSelection = null
+                                        selectorCandidates = emptyList()
+                                        showVisualPreview = false
+                                        visualPreviewHtml = null
+                                        try {
+                                            visualPreviewHtml = CustomHtmlSource(config).fetchVisualPreview(samplePageUrl)
+                                            showVisualPreview = true
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            visualError = e.message ?: "Page preview failed. Check the URL and try again."
+                                        } finally {
+                                            isLoadingVisualPreview = false
+                                        }
+                                    }
+                                },
+                            ) {
+                                Text(
+                                    stringResource(
+                                        if (isLoadingVisualPreview) {
+                                            KMR.strings.custom_source_visual_loading
+                                        } else {
+                                            KMR.strings.custom_source_visual_open
+                                        },
+                                    ),
+                                )
+                            }
+                        }
+                        if (showVisualPreview && visualPreviewHtml != null) {
                             Text(
-                                stringResource(
-                                    if (isAnalyzing) KMR.strings.custom_source_analyzing else KMR.strings.custom_source_analyze_page,
-                                ),
+                                stringResource(KMR.strings.custom_source_visual_pick_help),
+                                style = MaterialTheme.typography.bodySmall,
                             )
+                            CustomSourceVisualPicker(
+                                html = visualPreviewHtml!!,
+                                contentDescription = stringResource(KMR.strings.custom_source_visual_accessibility),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 200.dp, max = 300.dp),
+                                onSelected = { result ->
+                                    visualSelection = result.takeIf { it.selector.isNotBlank() }
+                                    visualError = if (result.selector.isBlank()) invalidVisualSelectorMessage else null
+                                },
+                            )
+                            visualError?.let {
+                                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            }
+                            visualSelection?.let { selected ->
+                                Text(selected.selector, style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    stringResource(
+                                        KMR.strings.custom_source_selector_match_count,
+                                        selected.matchCount,
+                                        selected.tagName,
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                Button(
+                                    onClick = {
+                                        config = target.apply(config, selected.selector)
+                                        selectorApplied = true
+                                        selectorTarget = null
+                                        showVisualPreview = false
+                                        visualSelection = null
+                                    },
+                                ) {
+                                    Text(stringResource(KMR.strings.custom_source_visual_apply))
+                                }
+                            }
                         }
-                        analysisError?.let {
-                            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        if (!showVisualPreview) {
+                            analysisError?.let {
+                                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            }
+                            visualError?.let {
+                                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            }
                         }
-                        if (selectorCandidates.isEmpty() && !isAnalyzing && analysisError == null) {
+                        if (!showVisualPreview && selectorCandidates.isEmpty() && !isAnalyzing && !isLoadingVisualPreview && analysisError == null && visualError == null) {
                             Text(
                                 stringResource(KMR.strings.custom_source_selector_empty),
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
-                        LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
-                            items(selectorCandidates, key = { it.selector }) { candidate ->
+                        if (!showVisualPreview) {
+                            LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+                                items(selectorCandidates, key = { it.selector }) { candidate ->
                                 Card(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -592,6 +704,7 @@ class CustomSourceManagerScreen : Screen() {
                                     }
                                 }
                             }
+                        }
                         }
                     }
                 },

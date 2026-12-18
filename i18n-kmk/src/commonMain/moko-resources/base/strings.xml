@@ -307,4 +307,10 @@
     <string name="custom_source_selector_match_count">%1$d matches · &lt;%2$s&gt;</string>
     <string name="custom_source_selector_empty">No selector suggestions yet. Analyze a sample page on the configured source host.</string>
     <string name="custom_source_selector_selected">Selector added to the selected field. Review it and test the source before saving.</string>
+    <string name="custom_source_visual_open">Visual preview</string>
+    <string name="custom_source_visual_loading">Loading preview…</string>
+    <string name="custom_source_visual_pick_help">Tap an element in the sanitized page preview to build a precise CSS selector. No page scripts, images, or remote resources are loaded.</string>
+    <string name="custom_source_visual_apply">Use this selector</string>
+    <string name="custom_source_visual_invalid">That element is too deeply nested to build a safe selector. Try a nearby parent element or use the CSS suggestions.</string>
+    <string name="custom_source_visual_accessibility">Sanitized source page. Tap an element to select it for the CSS selector field.</string>
 </resources>

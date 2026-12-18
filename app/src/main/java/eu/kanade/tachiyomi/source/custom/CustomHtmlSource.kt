@@ -68,6 +68,12 @@ class CustomHtmlSource(
             CustomSourceSelectorAnalyzer.analyze(fetchDocument(url))
         }
 
+    /** Fetches a same-origin page and strips executable code and all remote resources for visual picking. */
+    suspend fun fetchVisualPreview(url: String): String =
+        withContext(Dispatchers.Default) {
+            CustomSourceVisualPreview.render(fetchDocument(url))
+        }
+
     override suspend fun getPopularManga(page: Int): MangasPage =
         parseListing(fetchDocument(expandPath(definition.popularPath, page)))
 
