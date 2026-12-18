@@ -58,6 +58,21 @@ class ForkConfigurationTest(unittest.TestCase):
             root = ET.parse(ROOT / f"app/src/main/res/drawable/{name}").getroot()
             self.assertTrue(root.find("path").get(f"{ns}pathData").startswith("M58.71,79.32"))
 
+    def test_release_signing_produces_all_supported_apk_names(self):
+        signing = self.text(".github/scripts/sign-release-apks.sh")
+        self.assertIn("for abi in arm64-v8a x86_64 universal armeabi-v7a x86; do", signing)
+        self.assertIn('Mekuri-$abi-$tag.apk', signing)
+        verifier = self.text(".github/scripts/verify-apk-contents.py")
+        for abi in ("arm64-v8a", "x86_64", "universal", "armeabi-v7a", "x86"):
+            self.assertIn(f'"{abi}"', verifier)
+        release = self.text(".github/workflows/mekka-release.yml")
+        self.assertIn("${{ runner.temp }}/mekka-release/*.apk", release)
+        ci = self.text(".github/workflows/mekka-ci.yml")
+        self.assertIn("arm64-release-install-smoke:", ci)
+        self.assertIn("x86_64-release-install-smoke:", ci)
+        self.assertIn("arm64-v8a armeabi-v7a universal", ci)
+        self.assertIn("x86_64 x86 universal", ci)
+
     def test_updater_targets_mekka_not_upstream(self):
         source = self.text("app/src/main/java/eu/kanade/tachiyomi/data/updater/AppUpdateChecker.kt")
         self.assertNotIn('"komikku-app/komikku', source)

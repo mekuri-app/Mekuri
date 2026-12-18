@@ -83,6 +83,59 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  arm64-release-install-smoke:
+    name: ARM64 release APK installation smoke
+    needs: release-packaging
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Download test-signed release APKs
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: TEST-ONLY-Mekuri-r1-disposable-key-${{ github.sha }}
+          path: ${{ runner.temp }}/release-apks
+      - name: Set up JDK for Android SDK tools
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - name: Install and cold-launch ARM APKs
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 34
+          arch: arm64-v8a
+          target: google_apis
+          emulator-boot-timeout: 600
+          script: bash "$GITHUB_WORKSPACE/.github/scripts/emulator-abi-install-smoke.sh" "$RUNNER_TEMP/release-apks" arm64-v8a armeabi-v7a universal
+
+  x86_64-release-install-smoke:
+    name: x86 release APK installation smoke
+    needs: release-packaging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Download test-signed release APKs
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: TEST-ONLY-Mekuri-r1-disposable-key-${{ github.sha }}
+          path: ${{ runner.temp }}/release-apks
+      - name: Enable hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install and cold-launch x86 APKs
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          script: bash "$GITHUB_WORKSPACE/.github/scripts/emulator-abi-install-smoke.sh" "$RUNNER_TEMP/release-apks" x86_64 x86 universal
+
   startup-smoke:
     name: Android 14 startup smoke
     needs: verify

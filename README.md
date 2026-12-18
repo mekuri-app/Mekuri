@@ -37,8 +37,8 @@ debug-signed and are **not production releases**.
   Tracker OAuth redirects still use upstream schemes and client registrations,
   and need independent credentials and testing before production distribution.
 - Upstream automation is preserved but disabled in
-  [.github/upstream-workflows](.github/upstream-workflows/README.md). Mekuri has
-  no automated production signing or release workflow yet.
+  [.github/upstream-workflows](.github/upstream-workflows/README.md). Mekuri's
+  own release workflow is gated to `main` and creates reviewable draft releases.
 
 No production releases or service credentials are included in this repository.
 
@@ -51,8 +51,11 @@ commit subjects such as `feat(reader): ...`, `fix(library): ...`, and
 
 To prepare a release, update `CHANGELOG.md`, then run **Mekuri Preview Release**
 on `main` with a new tag (for example `r1`). The tag number becomes Android's
-`versionCode`. The workflow builds, checks, and signs arm64 and universal APKs,
-then creates a **draft prerelease** for review. It refuses to overwrite a tag.
+`versionCode`. The workflow builds, checks, and signs five APKs, then creates a
+**draft prerelease** for review. Release assets are named
+`Mekuri-arm64-v8a-r<TAG>.apk`, `Mekuri-x86_64-r<TAG>.apk`,
+`Mekuri-universal-r<TAG>.apk`, `Mekuri-armeabi-v7a-r<TAG>.apk`, and
+`Mekuri-x86-r<TAG>.apk`. It refuses to overwrite a tag.
 
 Configure these GitHub Actions repository secrets first, using a persistent
 Mekuri-owned Android signing key: `MEKKA_KEYSTORE_BASE64` (base64-encoded
