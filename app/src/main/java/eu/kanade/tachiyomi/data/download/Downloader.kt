@@ -451,7 +451,7 @@ class Downloader(
             if (downloadPreferences.saveChaptersAsCBZ.get()) {
                 archiveChapter(mangaDir, chapterDirname, tmpDir)
             } else if (!tmpDir.renameTo(chapterDirname)) {
-                throw IOException(context.stringResource(MR.strings.download_failed_to_finalize_file, chapterDirname))
+                throw IOException(context.stringResource(MR.strings.download_failed_to_finalize, chapterDirname))
             }
             cache.addChapter(chapterDirname, mangaDir, download.manga)
 
