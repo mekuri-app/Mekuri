@@ -103,7 +103,7 @@ class Komga(id: Long) : BaseTracker(id, "Komga"), EnhancedTracker {
 
     // KMK -->
     override fun getAcceptedSources() = KOMGA_IDS
-        // KMK <--
+    // KMK <--
 
     override suspend fun match(manga: Manga): TrackSearch? =
         try {
@@ -130,7 +130,7 @@ class Komga(id: Long) : BaseTracker(id, "Komga"), EnhancedTracker {
 
     // KMK -->
     override fun hasNotStartedReading(status: Long): Boolean = status == UNREAD
-        // KMK <--
+    // KMK <--
 
     private suspend fun getSource(track: Track): HttpSource {
         val sourceId = getManga.value.await(track.manga_id)!!.source
