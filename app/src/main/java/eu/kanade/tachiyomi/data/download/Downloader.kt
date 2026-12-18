@@ -67,6 +67,7 @@ import tachiyomi.i18n.MR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.File
+import java.io.IOException
 import java.util.Locale
 
 /**
@@ -370,7 +371,16 @@ class Downloader(
             download.chapter.scanlator,
             download.chapter.url,
         )
-        val tmpDir = mangaDir.createDirectory(chapterDirname + TMP_DIR_SUFFIX)!!
+        val tmpDir = mangaDir.createDirectory(chapterDirname + TMP_DIR_SUFFIX) ?: run {
+            download.status = Download.State.ERROR
+            notifier.onError(
+                context.stringResource(MR.strings.storage_failed_to_create_directory, chapterDirname + TMP_DIR_SUFFIX),
+                download.chapter.name,
+                download.manga.title,
+                download.manga.id,
+            )
+            return
+        }
 
         try {
             // If the page list already exists, start from the file
@@ -466,9 +476,7 @@ class Downloader(
      */
     private suspend fun getOrDownloadImage(page: Page, download: Download, tmpDir: UniFile, dataSaver: DataSaver) {
         // If the image URL is empty, do nothing
-        if (page.imageUrl == null) {
-            return
-        }
+        val imageUrl = page.imageUrl ?: return
 
         val digitCount = (download.pages?.size ?: 0).toString().length.coerceAtLeast(3)
         val filename = "%0${digitCount}d".format(Locale.ENGLISH, page.number)
@@ -478,16 +486,17 @@ class Downloader(
         tmpFile?.delete()
 
         // Try to find the image file
-        val imageFile = tmpDir.listFiles()?.firstOrNull {
-            it.name!!.startsWith("$filename.") || it.name!!.startsWith("${filename}__001")
+        val imageFile = tmpDir.listFiles()?.firstOrNull { file ->
+            val name = file.name.orEmpty()
+            name.startsWith("$filename.") || name.startsWith("${filename}__001")
         }
 
         try {
             // If the image is already downloaded, do nothing. Otherwise download from network
             val file = when {
                 imageFile != null -> imageFile
-                chapterCache.isImageInCache(page.imageUrl!!) ->
-                    copyImageFromCache(chapterCache.getImageFile(page.imageUrl!!), tmpDir, filename)
+                chapterCache.isImageInCache(imageUrl) ->
+                    copyImageFromCache(chapterCache.getImageFile(imageUrl), tmpDir, filename)
                 else -> downloadImage(page, download.source, tmpDir, filename, dataSaver)
             }
 
@@ -525,17 +534,21 @@ class Downloader(
         page.progress = 0
         return flow {
             val response = source.getImage(page, dataSaver)
-            val file = tmpDir.createFile("$filename.tmp")!!
+            var tempFile: UniFile? = null
             try {
+                val file = tmpDir.createFile("$filename.tmp")
+                    ?: throw IOException(context.stringResource(MR.strings.storage_failed_to_create_file, "$filename.tmp"))
+                tempFile = file
                 response.body.source().saveTo(file.openOutputStream())
                 val extension = getImageExtension(response, file)
                 file.renameTo("$filename.$extension")
+                emit(file)
             } catch (e: Exception) {
-                response.close()
-                file.delete()
+                tempFile?.delete()
                 throw e
+            } finally {
+                response.close()
             }
-            emit(file)
         }
             // Retry 3 times, waiting 2, 4 and 8 seconds between attempts.
             .retryWhen { _, attempt ->
@@ -560,13 +573,17 @@ class Downloader(
      * @param filename the filename of the image.
      */
     private fun copyImageFromCache(cacheFile: File, tmpDir: UniFile, filename: String): UniFile {
-        val tmpFile = tmpDir.createFile("$filename.tmp")!!
+        val tmpFile = tmpDir.createFile("$filename.tmp")
+            ?: throw IOException(context.stringResource(MR.strings.storage_failed_to_create_file, "$filename.tmp"))
         cacheFile.inputStream().use { input ->
             tmpFile.openOutputStream().use { output ->
                 input.copyTo(output)
             }
         }
-        val extension = ImageUtil.findImageType(cacheFile.inputStream()) ?: return tmpFile
+        val extension = ImageUtil.findImageType { cacheFile.inputStream() } ?: run {
+            tmpFile.delete()
+            throw IOException(context.stringResource(MR.strings.download_cached_image_invalid))
+        }
         tmpFile.renameTo("$filename.${extension.extension}")
         cacheFile.delete()
         return tmpFile
@@ -687,7 +704,9 @@ class Downloader(
 
         // Remove the old file
         dir.findFile(COMIC_INFO_FILE)?.delete()
-        dir.createFile(COMIC_INFO_FILE)!!.openOutputStream().use {
+        val comicInfoFile = dir.createFile(COMIC_INFO_FILE)
+            ?: throw IOException(context.stringResource(MR.strings.storage_failed_to_create_file, COMIC_INFO_FILE))
+        comicInfoFile.openOutputStream().use {
             val comicInfoString = xml.encodeToString(ComicInfo.serializer(), comicInfo)
             it.write(comicInfoString.toByteArray())
         }
