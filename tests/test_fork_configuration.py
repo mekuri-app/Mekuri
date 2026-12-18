@@ -54,6 +54,7 @@ class ForkConfigurationTest(unittest.TestCase):
         runtime = self.text("app/src/main/java/eu/kanade/tachiyomi/source/custom/CustomHtmlSource.kt")
         manager = self.text("app/src/main/java/eu/kanade/tachiyomi/source/AndroidSourceManager.kt")
         screen = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/custom/CustomSourceManagerScreen.kt")
+        import_validation = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/custom/CustomSourceImport.kt")
         self.assertIn("declarative HTML source definition", config)
         self.assertIn("followRedirects(false)", runtime)
         self.assertIn("CookieJar.NO_COOKIES", runtime)
@@ -76,6 +77,8 @@ class ForkConfigurationTest(unittest.TestCase):
         self.assertIn("enabled = errors.isEmpty() && permissionConfirmed", screen)
         self.assertIn("importPermissionConfirmed", screen)
         self.assertIn("pendingImport = incoming", screen)
+        self.assertIn("mergeCustomSourceDefinitions(definitions, incoming)", screen)
+        self.assertIn("incomingIds.size == incomingIds.toSet().size", import_validation)
         self.assertIn("MAX_IMPORT_BYTES = 1 * 1024 * 1024", screen)
         self.assertIn("JavaScript", self.text("i18n-kmk/src/commonMain/moko-resources/base/strings.xml"))
 

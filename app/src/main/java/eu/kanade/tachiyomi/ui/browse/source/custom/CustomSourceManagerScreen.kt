@@ -108,16 +108,7 @@ class CustomSourceManagerScreen : Screen() {
                         } else {
                             listOf(sourceJson.decodeFromJsonElement<CustomSourceConfig>(element))
                         }
-                        require(incoming.isNotEmpty()) { "The selected file contains no source definitions." }
-                        require(incoming.size + definitions.size <= CustomSourceConfig.MAX_SOURCE_COUNT) { "The source limit is $CustomSourceConfig.MAX_SOURCE_COUNT definitions." }
-                        incoming.forEach { definition ->
-                            val errors = definition.validate()
-                            require(errors.isEmpty()) { "${definition.name}: ${errors.joinToString()}" }
-                        }
-                        val existingIds = definitions.filter { it.validate().isEmpty() }.map { CustomHtmlSource(it).id }.toSet()
-                        val incomingIds = incoming.map { CustomHtmlSource(it).id }
-                        require(incomingIds.size == incomingIds.toSet().size) { "The import contains duplicate source identities." }
-                        require(incomingIds.none { it in existingIds }) { "A source with the same name and language already exists." }
+                        mergeCustomSourceDefinitions(definitions, incoming)
                         pendingImport = incoming
                         importPermissionConfirmed = false
                         message = null
@@ -187,10 +178,14 @@ class CustomSourceManagerScreen : Screen() {
                     TextButton(
                         enabled = importPermissionConfirmed,
                         onClick = {
-                            sourcePreferences.customSourceDefinitions.set(sourceJson.encodeToString(definitions + incoming))
-                            message = "Imported ${incoming.size} source definition(s)."
-                            pendingImport = null
-                            importPermissionConfirmed = false
+                            runCatching { mergeCustomSourceDefinitions(definitions, incoming) }
+                                .onSuccess { merged ->
+                                    sourcePreferences.customSourceDefinitions.set(sourceJson.encodeToString(merged))
+                                    message = "Imported ${incoming.size} source definition(s)."
+                                    pendingImport = null
+                                    importPermissionConfirmed = false
+                                }
+                                .onFailure { message = it.message ?: "Import failed." }
                         },
                     ) { Text(stringResource(KMR.strings.custom_source_import)) }
                 },
