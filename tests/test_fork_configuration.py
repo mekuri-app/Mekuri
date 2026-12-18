@@ -180,6 +180,9 @@ class ForkConfigurationTest(unittest.TestCase):
         restore = store.split("fun restore(): List<Download>", 1)[1].split("/**\n     * Converts", 1)[0]
         self.assertIn("survive this restore attempt", restore)
         self.assertNotIn("clear()", restore)
+        self.assertIn("suspend fun restore()", store)
+        self.assertNotIn("runBlocking", store)
+        self.assertIn("scope.launchIO {\n            addAllToQueue(store.restore())", downloader)
 
     def test_reader_gesture_events_are_recycled_and_pan_handles_unavailable_animation(self):
         gesture = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/reader/viewer/GestureDetectorWithLongTap.kt")
