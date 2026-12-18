@@ -55,6 +55,16 @@ class CustomSourceConfigTest {
     }
 
     @Test
+    fun `source enable preference defaults on for existing backups`() {
+        val config = validConfig()
+        val legacyJson = Json { encodeDefaults = false }.encodeToString(config)
+        Json.decodeFromString<CustomSourceConfig>(legacyJson).enabled shouldBe true
+
+        val encoded = Json.encodeToString(config.copy(enabled = false))
+        Json.decodeFromString<CustomSourceConfig>(encoded).enabled shouldBe false
+    }
+
+    @Test
     fun `serializes configs for backup and transfer without executable payloads`() {
         val original = validConfig()
         val encoded = Json.encodeToString(original)

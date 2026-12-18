@@ -289,4 +289,5 @@
     <string name="custom_source_site_terms">Only configure sources for content you are authorized to access. Custom sources make low-rate HTTPS requests and do not bypass access controls.</string>
     <string name="custom_source_invalid">Source definition is invalid</string>
     <string name="custom_source_empty">No custom sources yet</string>
+    <string name="custom_source_enabled">Enable this source</string>
 </resources>

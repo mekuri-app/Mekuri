@@ -275,6 +275,21 @@ class CustomSourceManagerScreen : Screen() {
                                 ) {
                                     Text(config.name, style = MaterialTheme.typography.titleMedium)
                                     Text("${config.lang} · ${config.canonicalBaseUrl}", style = MaterialTheme.typography.bodySmall)
+                                    Row {
+                                        Checkbox(
+                                            checked = config.enabled,
+                                            onCheckedChange = { enabled ->
+                                                val updated = definitions.toMutableList()
+                                                updated[index] = config.copy(enabled = enabled)
+                                                sourcePreferences.customSourceDefinitions.set(sourceJson.encodeToString(updated))
+                                            },
+                                        )
+                                        Text(
+                                            text = stringResource(KMR.strings.custom_source_enabled),
+                                            modifier = Modifier.padding(top = 12.dp),
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                    }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         TextButton(onClick = {
                                             editorIndex = index

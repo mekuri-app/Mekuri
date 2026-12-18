@@ -33,6 +33,7 @@ data class CustomSourceConfig(
     val pageImageSelector: String,
     val pageImageAttribute: String = "src",
     val allowedImageHosts: Set<String> = emptySet(),
+    val enabled: Boolean = true,
 ) {
     val canonicalBaseUrl: String
         get() = baseUrl.trim().trimEnd('/')

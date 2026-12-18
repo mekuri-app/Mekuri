@@ -169,7 +169,7 @@ class AndroidSourceManager(
                         this@AndroidSourceManager.xLogE("Unable to parse custom source definitions", error)
                         emptyList()
                     }
-                    customSources.forEach { definition ->
+                    customSources.filter { it.enabled }.forEach { definition ->
                         val validationErrors = definition.validate()
                         if (validationErrors.isNotEmpty()) {
                             this@AndroidSourceManager.xLogE(
