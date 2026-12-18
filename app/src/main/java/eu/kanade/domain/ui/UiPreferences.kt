@@ -30,7 +30,7 @@ class UiPreferences(
 
     val splashAppearance: Preference<SplashAppearance> = preferenceStore.getEnum(
         "pref_splash_appearance",
-        SplashAppearance.AUTO,
+        SplashAppearance.DARK,
     )
 
     val splashColor: Preference<Int> = preferenceStore.getInt("pref_splash_color", 0xFF08090B.toInt())

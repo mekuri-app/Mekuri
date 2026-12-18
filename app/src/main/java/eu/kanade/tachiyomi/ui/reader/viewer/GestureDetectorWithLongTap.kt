@@ -30,12 +30,17 @@ open class GestureDetectorWithLongTap(
     /**
      * Runnable to execute when a long tap is confirmed.
      */
-    private val longTapFn = Runnable { listener.onLongTapConfirmed(lastDownEvent!!) }
+    private val longTapFn = Runnable { lastDownEvent?.let(listener::onLongTapConfirmed) }
+
+    private fun recycleLastDownEvent() {
+        lastDownEvent?.recycle()
+        lastDownEvent = null
+    }
 
     override fun onTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                lastDownEvent?.recycle()
+                recycleLastDownEvent()
                 lastDownEvent = MotionEvent.obtain(ev)
 
                 // This is the key difference with the built-in detector. We have to ignore the
@@ -54,9 +59,11 @@ open class GestureDetectorWithLongTap(
             MotionEvent.ACTION_UP -> {
                 lastUp = ev.eventTime
                 handler.removeCallbacks(longTapFn)
+                recycleLastDownEvent()
             }
             MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> {
                 handler.removeCallbacks(longTapFn)
+                recycleLastDownEvent()
             }
         }
         return super.onTouchEvent(ev)

@@ -37,7 +37,7 @@ class ForkConfigurationTest(unittest.TestCase):
         prefs = self.text("app/src/main/java/eu/kanade/domain/ui/UiPreferences.kt")
         activity = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/main/MainActivity.kt")
         settings = self.text("app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsAppearanceScreen.kt")
-        self.assertIn('preferenceStore.getEnum(\n        "pref_splash_appearance"', prefs)
+        self.assertIn('preferenceStore.getEnum(\n        "pref_splash_appearance",\n        SplashAppearance.DARK', prefs)
         self.assertIn('preferenceStore.getInt("pref_splash_color"', prefs)
         for mode in ("AUTO", "DARK", "LIGHT", "CUSTOM"):
             self.assertIn(f"SplashAppearance.{mode}", activity)
@@ -180,6 +180,15 @@ class ForkConfigurationTest(unittest.TestCase):
         restore = store.split("fun restore(): List<Download>", 1)[1].split("/**\n     * Converts", 1)[0]
         self.assertIn("survive this restore attempt", restore)
         self.assertNotIn("clear()", restore)
+
+    def test_reader_gesture_events_are_recycled_and_pan_handles_unavailable_animation(self):
+        gesture = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/reader/viewer/GestureDetectorWithLongTap.kt")
+        self.assertIn("private fun recycleLastDownEvent()", gesture)
+        self.assertIn("recycleLastDownEvent()", gesture)
+        self.assertNotIn("lastDownEvent!!", gesture)
+        image_view = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/reader/viewer/ReaderPageImageView.kt")
+        self.assertIn("view.animateCenter(target) ?: return", image_view)
+        self.assertNotIn("animateCenter(target)!!", image_view)
 
     def test_bulk_favorite_remote_updates_are_bounded(self):
         screen_model = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/browse/BulkFavoriteScreenModel.kt")
