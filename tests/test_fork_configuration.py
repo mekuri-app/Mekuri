@@ -172,6 +172,9 @@ class ForkConfigurationTest(unittest.TestCase):
             self.assertIn(f"AppIcon.{icon}", manager)
         self.assertIn("pref_app_icon", self.text("app/src/main/java/eu/kanade/domain/ui/UiPreferences.kt"))
         self.assertIn("AppIconManager.apply(context, it)", self.text("app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsAppearanceScreen.kt"))
+        manager = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/main/AppIconManager.kt")
+        self.assertIn("if (enabledStatesMatch) return", manager)
+        self.assertIn("Reconcile launcher state with the saved preference", self.text("app/src/main/java/eu/kanade/tachiyomi/ui/main/MainActivity.kt"))
 
     def test_about_screen_and_in_app_icons_use_mekuri(self):
         source = self.text("app/src/main/java/eu/kanade/presentation/more/settings/screen/about/AboutScreen.kt")

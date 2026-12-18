@@ -230,6 +230,10 @@ class MainActivity : BaseActivity() {
             return
         }
 
+        // Reconcile launcher state with the saved preference after restores or package updates.
+        val uiPreferences: UiPreferences = Injekt.get()
+        AppIconManager.apply(this, uiPreferences.appIcon.get())
+
         // SY -->
         @Suppress("KotlinConstantConditions")
         val hasDebugOverlay = (isDebugBuildType || BuildConfig.BUILD_TYPE == "releaseTest")
