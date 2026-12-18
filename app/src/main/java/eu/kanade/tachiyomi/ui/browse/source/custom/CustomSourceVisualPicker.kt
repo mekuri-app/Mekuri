@@ -43,7 +43,7 @@ internal fun CustomSourceVisualPicker(
                     mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                     setSupportMultipleWindows(false)
                 }
-                contentDescription = contentDescription
+                this.contentDescription = contentDescription
                 setBackgroundColor(android.graphics.Color.WHITE)
                 webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = true
