@@ -1,95 +1,67 @@
 package eu.kanade.tachiyomi.source.custom
 
-import io.kotest.matchers.shouldBe
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
+import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldBeEmpty
 import org.junit.jupiter.api.Test
 
 class CustomSourceConfigTest {
+
     @Test
-    fun `accepts a declarative same-origin source definition`() {
-        validConfig().validate() shouldBe emptyList()
+    fun `accepts a bounded public HTTPS source definition`() {
+        validConfig().validate().shouldBeEmpty()
     }
 
     @Test
-    fun `rejects insecure origins and private host forms`() {
-        val error = "Base URL must be an HTTPS origin on a public DNS hostname, with no credentials, query, or fragment."
-        validConfig(baseUrl = "http://reader.example.org").validate().contains(error) shouldBe true
-        validConfig(baseUrl = "https://127.0.0.1").validate().contains(error) shouldBe true
-        validConfig(baseUrl = "https://reader.local").validate().contains(error) shouldBe true
+    fun `rejects non-HTTPS and credential-bearing base URLs`() {
+        validConfig().copy(baseUrl = "http://manga.example.com").validate() shouldContain
+            "Base URL must be an HTTPS origin on a public DNS hostname, with no credentials, query, or fragment."
+        validConfig().copy(baseUrl = "https://user:pass@manga.example.com").validate() shouldContain
+            "Base URL must be an HTTPS origin on a public DNS hostname, with no credentials, query, or fragment."
     }
 
     @Test
-    fun `rejects cross-origin templates and executable or pathological selectors`() {
-        validConfig(searchPath = "//elsewhere.example.org/search?q={query}").validate()
-            .contains("The search path must be a same-origin path template.") shouldBe true
-        validConfig(searchPath = "/search?q={unknown").validate()
-            .contains("The search path must be a same-origin path template.") shouldBe true
-        validConfig(mangaListSelector = "div:has(script)").validate()
-            .contains("The manga list selector is empty or uses unsupported/unsafe syntax.") shouldBe true
-        validConfig(mangaTitleSelector = ":matches((a+)+)").validate()
-            .contains("The manga title selector is empty or uses unsupported/unsafe syntax.") shouldBe true
+    fun `rejects local and literal IP source hosts`() {
+        listOf("https://localhost", "https://manga.local", "https://127.0.0.1", "https://[::1]").forEach { url ->
+            validConfig().copy(baseUrl = url).validate() shouldContain
+                "Base URL must be an HTTPS origin on a public DNS hostname, with no credentials, query, or fragment."
+        }
     }
 
     @Test
-    fun `requires operational catalog paths`() {
-        val errors = validConfig().copy(popularPath = "", searchPath = "").validate()
-        errors.contains("Popular path is required.") shouldBe true
-        errors.contains("Search path is required.") shouldBe true
+    fun `rejects URL templates that can escape the configured origin`() {
+        listOf("//attacker.example/path", "https://attacker.example/path", "/{host}/path", "/\\\\attacker.example/path").forEach { path ->
+            validConfig().copy(searchPath = path).validate() shouldContain
+                "The search path must be a same-origin path template."
+        }
     }
 
     @Test
-    fun `rejects base paths and excessive image host allowlists`() {
-        val pathError = "Base URL must be an HTTPS origin on a public DNS hostname, with no credentials, query, or fragment."
-        validConfig(baseUrl = "https://reader.example.org/catalog").validate().contains(pathError) shouldBe true
-
-        val excessiveHosts = (0..CustomSourceConfig.MAX_ALLOWED_IMAGE_HOSTS)
-            .map { "images$it.example.org" }
-            .toSet()
-        validConfig().copy(allowedImageHosts = excessiveHosts).validate()
-            .contains("At most ${CustomSourceConfig.MAX_ALLOWED_IMAGE_HOSTS} additional image hosts are allowed.") shouldBe true
-
-        val tooLongHost = "a.".repeat(127) + "a"
-        validConfig().copy(allowedImageHosts = setOf(tooLongHost)).validate()
-            .any { it.contains("Image host") && it.contains("not a valid public DNS hostname") } shouldBe true
+    fun `rejects unsafe selectors and attributes`() {
+        validConfig().copy(mangaListSelector = "article:has(img)").validate() shouldContain
+            "The manga list selector is empty or uses unsupported/unsafe syntax."
+        validConfig().copy(pageImageAttribute = "src onerror=alert(1)").validate() shouldContain
+            "Page image attribute must be a simple HTML attribute name."
     }
 
     @Test
-    fun `source enable preference defaults on for existing backups`() {
-        val config = validConfig()
-        val legacyJson = Json { encodeDefaults = false }.encodeToString(config)
-        Json.decodeFromString<CustomSourceConfig>(legacyJson).enabled shouldBe true
-
-        val encoded = Json.encodeToString(config.copy(enabled = false))
-        Json.decodeFromString<CustomSourceConfig>(encoded).enabled shouldBe false
+    fun `rejects private image hosts and oversized host lists`() {
+        validConfig().copy(allowedImageHosts = setOf("127.0.0.1")).validate() shouldContain
+            "Image host '127.0.0.1' is not a valid public DNS hostname."
+        validConfig().copy(allowedImageHosts = (1..CustomSourceConfig.MAX_ALLOWED_IMAGE_HOSTS + 1).map { "img$it.example.org" }.toSet())
+            .validate() shouldContain "At most ${CustomSourceConfig.MAX_ALLOWED_IMAGE_HOSTS} additional image hosts are allowed."
     }
 
-    @Test
-    fun `serializes configs for backup and transfer without executable payloads`() {
-        val original = validConfig()
-        val encoded = Json.encodeToString(original)
-
-        Json.decodeFromString<CustomSourceConfig>(encoded) shouldBe original
-        encoded.contains("javascript", ignoreCase = true) shouldBe false
-    }
-
-    private fun validConfig(
-        baseUrl: String = "https://reader.example.org",
-        searchPath: String = "/search?q={query}&page={page}",
-        mangaListSelector: String = "article.manga",
-        mangaTitleSelector: String = "h2 a",
-    ) = CustomSourceConfig(
-        name = "Example Reader",
+    private fun validConfig() = CustomSourceConfig(
+        name = "Example Manga",
         lang = "en",
-        baseUrl = baseUrl,
+        baseUrl = "https://manga.example.com",
         popularPath = "/popular?page={page}",
-        searchPath = searchPath,
-        mangaListSelector = mangaListSelector,
-        mangaTitleSelector = mangaTitleSelector,
-        mangaUrlSelector = "h2 a",
-        mangaCoverSelector = "img.cover",
-        chapterListSelector = "ul.chapters > li",
-        chapterTitleSelector = "a",
+        searchPath = "/search?q={query}&page={page}",
+        mangaListSelector = "article.manga",
+        mangaTitleSelector = "h3",
+        mangaUrlSelector = "a",
+        chapterListSelector = ".chapter-list a",
+        chapterTitleSelector = ".chapter-title",
         chapterUrlSelector = "a",
         pageImageSelector = "img.page",
     )

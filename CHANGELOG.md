@@ -13,6 +13,7 @@ upstream history, see [Komikku's changelog](.github/UPSTREAM_CHANGELOG.md).
 ### Improve
 - Route tracker catalog search results to configured manga sources so users can open matching titles directly.
 - Let users enable multiple tracking catalog providers and choose which provider's results appear first.
+- Restore the selected launcher icon from preferences after backup restoration or package updates.
 - Isolate custom-source requests from app cookies, redirects, system proxies, and non-public DNS addresses, with bounded definitions and low request rates.
 - Add persistent per-source enable controls and catalog-to-page-list diagnostics for custom source configurations.
 - Bound concurrent metadata and chapter fetches triggered by bulk library additions.
