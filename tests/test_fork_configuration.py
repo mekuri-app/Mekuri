@@ -156,6 +156,8 @@ class ForkConfigurationTest(unittest.TestCase):
         self.assertIn("download_cached_image_invalid", downloader)
         self.assertIn("download_failed_to_finalize", downloader)
         self.assertIn("if (!tmpDir.renameTo(chapterDirname))", downloader)
+        self.assertIn("distinctBy { it.chapter.id }", downloader)
+        self.assertIn("queuedChapterIds.add(it.chapter.id)", downloader)
         page_loader = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/reader/loader/DownloadPageLoader.kt")
         self.assertIn("downloaded_page_unavailable", page_loader)
         self.assertNotIn("openInputStream(page.uri ?: Uri.EMPTY)!!", page_loader)

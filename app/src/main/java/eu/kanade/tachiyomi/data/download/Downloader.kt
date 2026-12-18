@@ -731,12 +731,16 @@ class Downloader(
     }
 
     private fun addAllToQueue(downloads: List<Download>) {
-        _queueState.update {
-            downloads.forEach { download ->
+        _queueState.update { currentQueue ->
+            val queuedChapterIds = currentQueue.mapTo(mutableSetOf()) { it.chapter.id }
+            val uniqueDownloads = downloads
+                .distinctBy { it.chapter.id }
+                .filter { queuedChapterIds.add(it.chapter.id) }
+            uniqueDownloads.forEach { download ->
                 download.status = Download.State.QUEUE
             }
-            store.addAll(downloads)
-            it + downloads
+            store.addAll(uniqueDownloads)
+            currentQueue + uniqueDownloads
         }
     }
 
