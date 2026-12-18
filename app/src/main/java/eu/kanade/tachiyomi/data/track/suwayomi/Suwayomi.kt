@@ -6,17 +6,23 @@ import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
+import eu.kanade.tachiyomi.data.track.searchTrackSourceCatalogs
 import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.source.online.HttpSource
 import exh.source.SUWAYOMI_IDS
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
+import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.i18n.MR
+import uy.kohesive.injekt.injectLazy
 import tachiyomi.domain.manga.model.Manga as DomainManga
 import tachiyomi.domain.track.model.Track as DomainTrack
 
 class Suwayomi(id: Long) : BaseTracker(id, "Suwayomi"), EnhancedTracker {
 
     val api by lazy { SuwayomiApi(id) }
+
+    private val sourceManager: SourceManager by injectLazy()
 
     override fun getLogo() = R.drawable.brand_suwayomi
 
@@ -66,9 +72,22 @@ class Suwayomi(id: Long) : BaseTracker(id, "Suwayomi"), EnhancedTracker {
         return track
     }
 
-    override suspend fun search(query: String): List<TrackSearch> {
-        TODO("Not yet implemented")
-    }
+    override suspend fun search(query: String): List<TrackSearch> =
+        searchTrackSourceCatalogs(
+            sources = sourceManager.getOnlineSources()
+                .filterIsInstance<HttpSource>()
+                .filter { accept(it) },
+            trackerId = id,
+            query = query,
+        ).mapNotNull { result ->
+            result.tracking_url
+                .substringBefore('#')
+                .substringBefore('?')
+                .trimEnd('/')
+                .substringAfterLast('/')
+                .toLongOrNull()
+                ?.let { mangaId -> result.apply { remote_id = mangaId } }
+        }
 
     override suspend fun refresh(track: Track): Track {
         val remoteTrack = api.getTrackSearch(track.remote_id)
@@ -87,7 +106,7 @@ class Suwayomi(id: Long) : BaseTracker(id, "Suwayomi"), EnhancedTracker {
 
     // KMK -->
     override fun getAcceptedSources(): Set<Long> = SUWAYOMI_IDS
-    // KMK <--
+        // KMK <--
 
     override suspend fun match(manga: DomainManga): TrackSearch? =
         try {
@@ -127,5 +146,5 @@ class Suwayomi(id: Long) : BaseTracker(id, "Suwayomi"), EnhancedTracker {
 
     // KMK -->
     override fun hasNotStartedReading(status: Long): Boolean = status == UNREAD
-    // KMK <--
+        // KMK <--
 }

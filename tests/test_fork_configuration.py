@@ -96,6 +96,18 @@ class ForkConfigurationTest(unittest.TestCase):
         self.assertEqual(screen_model.count("remoteUpdatePermits.withPermit"), 2)
         self.assertNotIn("Should have throttle here", screen_model)
 
+    def test_source_backed_trackers_search_installed_catalogs(self):
+        helper = self.text("app/src/main/java/eu/kanade/tachiyomi/data/track/TrackSourceSearch.kt")
+        self.assertIn("source.getSearchManga(1, normalizedQuery, source.getFilterList())", helper)
+        self.assertIn("MAX_TRACK_SEARCH_RESULTS_PER_SOURCE = 50", helper)
+        self.assertIn("catch (e: CancellationException)", helper)
+        for tracker in ("komga/Komga.kt", "kavita/Kavita.kt", "suwayomi/Suwayomi.kt"):
+            source = self.text(f"app/src/main/java/eu/kanade/tachiyomi/data/track/{tracker}")
+            self.assertIn("searchTrackSourceCatalogs(", source)
+            self.assertNotIn('TODO("Not yet implemented', source)
+        suwayomi = self.text("app/src/main/java/eu/kanade/tachiyomi/data/track/suwayomi/Suwayomi.kt")
+        self.assertIn("remote_id = mangaId", suwayomi)
+
     def test_tracker_catalog_results_route_to_configured_manga_sources(self):
         screen = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/browse/trackersearch/TrackerCatalogSearchScreen.kt")
         self.assertIn("navigator.push(GlobalSearchScreen(match.title))", screen)

@@ -6,6 +6,7 @@ import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
+import eu.kanade.tachiyomi.data.track.searchTrackSourceCatalogs
 import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.sourcePreferences
@@ -80,9 +81,14 @@ class Kavita(id: Long) : BaseTracker(id, "Kavita"), EnhancedTracker {
         return track
     }
 
-    override suspend fun search(query: String): List<TrackSearch> {
-        TODO("Not yet implemented: search")
-    }
+    override suspend fun search(query: String): List<TrackSearch> =
+        searchTrackSourceCatalogs(
+            sources = sourceManager.getOnlineSources()
+                .filterIsInstance<eu.kanade.tachiyomi.source.online.HttpSource>()
+                .filter { accept(it) },
+            trackerId = id,
+            query = query,
+        )
 
     override suspend fun refresh(track: Track): Track {
         val remoteTrack = api.getTrackSearch(track.tracking_url)
@@ -103,7 +109,7 @@ class Kavita(id: Long) : BaseTracker(id, "Kavita"), EnhancedTracker {
 
     // KMK -->
     override fun getAcceptedSources() = KAVITA_IDS
-    // KMK <--
+        // KMK <--
 
     override suspend fun match(manga: Manga): TrackSearch? =
         try {
@@ -175,5 +181,5 @@ class Kavita(id: Long) : BaseTracker(id, "Kavita"), EnhancedTracker {
 
     // KMK -->
     override fun hasNotStartedReading(status: Long): Boolean = status == UNREAD
-    // KMK <--
+        // KMK <--
 }
