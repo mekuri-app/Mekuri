@@ -148,25 +148,25 @@ class CustomHtmlSource(
         val mangas = document.select(definition.mangaListSelector)
             .take(MAX_LIST_ITEMS)
             .mapNotNull { element ->
-            val titleElement = element.selectFirst(definition.mangaTitleSelector) ?: return@mapNotNull null
-            val urlElement = element.selectFirst(definition.mangaUrlSelector) ?: return@mapNotNull null
-            val title = titleElement.text().trim()
-            val mangaUrl = urlElement.absUrl("href").takeIf(String::isNotBlank)
-                ?.let(::resolveSourceUrl)
-                ?.let(::toSourcePath)
-                ?: return@mapNotNull null
-            if (title.isBlank()) return@mapNotNull null
+                val titleElement = element.selectFirst(definition.mangaTitleSelector) ?: return@mapNotNull null
+                val urlElement = element.selectFirst(definition.mangaUrlSelector) ?: return@mapNotNull null
+                val title = titleElement.text().trim()
+                val mangaUrl = urlElement.absUrl("href").takeIf(String::isNotBlank)
+                    ?.let(::resolveSourceUrl)
+                    ?.let(::toSourcePath)
+                    ?: return@mapNotNull null
+                if (title.isBlank()) return@mapNotNull null
 
-            SManga.create().apply {
-                this.title = title.take(MAX_TITLE_LENGTH)
-                url = mangaUrl
-                thumbnail_url = definition.mangaCoverSelector.takeIf(String::isNotBlank)
-                    ?.let(element::selectFirst)
-                    ?.absUrl(definition.mangaCoverAttribute)
-                    ?.takeIf(String::isNotBlank)
-                    ?.let { runCatching { resolveImageUrl(it) }.getOrNull() }
+                SManga.create().apply {
+                    this.title = title.take(MAX_TITLE_LENGTH)
+                    url = mangaUrl
+                    thumbnail_url = definition.mangaCoverSelector.takeIf(String::isNotBlank)
+                        ?.let(element::selectFirst)
+                        ?.absUrl(definition.mangaCoverAttribute)
+                        ?.takeIf(String::isNotBlank)
+                        ?.let { runCatching { resolveImageUrl(it) }.getOrNull() }
+                }
             }
-        }
         val hasNext = definition.nextPageSelector.isNotBlank() &&
             document.selectFirst(definition.nextPageSelector) != null
         return MangasPage(mangas, hasNext)
@@ -190,19 +190,19 @@ class CustomHtmlSource(
         document.select(definition.chapterListSelector)
             .take(MAX_LIST_ITEMS)
             .mapNotNull { element ->
-            val titleElement = element.selectFirst(definition.chapterTitleSelector) ?: return@mapNotNull null
-            val urlElement = element.selectFirst(definition.chapterUrlSelector) ?: return@mapNotNull null
-            val title = titleElement.text().trim()
-            val chapterUrl = urlElement.absUrl("href").takeIf(String::isNotBlank)
-                ?.let(::resolveSourceUrl)
-                ?.let(::toSourcePath)
-                ?: return@mapNotNull null
-            if (title.isBlank()) return@mapNotNull null
-            SChapter.create().apply {
-                name = title.take(MAX_TITLE_LENGTH)
-                url = chapterUrl
+                val titleElement = element.selectFirst(definition.chapterTitleSelector) ?: return@mapNotNull null
+                val urlElement = element.selectFirst(definition.chapterUrlSelector) ?: return@mapNotNull null
+                val title = titleElement.text().trim()
+                val chapterUrl = urlElement.absUrl("href").takeIf(String::isNotBlank)
+                    ?.let(::resolveSourceUrl)
+                    ?.let(::toSourcePath)
+                    ?: return@mapNotNull null
+                if (title.isBlank()) return@mapNotNull null
+                SChapter.create().apply {
+                    name = title.take(MAX_TITLE_LENGTH)
+                    url = chapterUrl
+                }
             }
-        }
 
     private fun selectText(document: Document, selector: String): String? =
         selector.takeIf(String::isNotBlank)
@@ -231,7 +231,7 @@ class CustomHtmlSource(
         require(
             uri.scheme == "https" && host != null && host in permitted &&
                 uri.rawUserInfo == null && uri.port in listOf(-1, 443) &&
-                uri.rawFragment == null
+                uri.rawFragment == null,
         ) { "The custom source produced a URL outside its HTTPS host allowlist." }
         return uri.toASCIIString()
     }

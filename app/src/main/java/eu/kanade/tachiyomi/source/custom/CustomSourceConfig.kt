@@ -125,7 +125,12 @@ data class CustomSourceConfig(
         if (path.contains("://") || path.contains("@")) return false
         val unknownPlaceholder = Regex("\\{[^{}]*}").findAll(path)
             .any { it.value !in setOf("{page}", "{query}") }
-        if (unknownPlaceholder || path.contains('{') != path.contains("{page}") && path.contains('{') != path.contains("{query}")) return false
+        if (
+            unknownPlaceholder ||
+            (path.contains('{') != path.contains("{page}") && path.contains('{') != path.contains("{query}"))
+        ) {
+            return false
+        }
         return runCatching {
             val replaced = path.replace("{page}", "1").replace("{query}", "query")
             val resolved = URI(canonicalBaseUrl).resolve(replaced)
