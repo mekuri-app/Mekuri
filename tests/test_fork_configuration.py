@@ -157,6 +157,16 @@ class ForkConfigurationTest(unittest.TestCase):
         self.assertIn("import kotlinx.coroutines.delay", worker)
         self.assertIn("if (active) delay(1_000)", worker)
 
+    def test_download_progress_waits_for_pages_without_polling(self):
+        download = self.text("app/src/main/java/eu/kanade/tachiyomi/data/download/model/Download.kt")
+        queue = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/download/DownloadQueueScreenModel.kt")
+        self.assertIn("MutableStateFlow<List<Page>?>(null)", download)
+        self.assertIn("suspend fun awaitPages(): List<Page>", download)
+        self.assertIn("val progressFlows = awaitPages().map(Page::progressFlow)", download)
+        self.assertIn("download.awaitPages().map { it.progressFlow }", queue)
+        self.assertNotIn("while (pages == null)", download)
+        self.assertNotIn("while (download.pages == null)", queue)
+
     def test_download_storage_failures_are_recoverable_and_cached_streams_close(self):
         downloader = self.text("app/src/main/java/eu/kanade/tachiyomi/data/download/Downloader.kt")
         self.assertIn("mangaDir.createDirectory(chapterDirname + TMP_DIR_SUFFIX) ?: run", downloader)
