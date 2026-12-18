@@ -21,6 +21,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -29,6 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -58,6 +60,12 @@ import tachiyomi.presentation.core.util.collectAsState
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.ByteArrayOutputStream
+
+private enum class CustomSourceBuilderMode {
+    AUTOMATIC,
+    MANUAL,
+    HYBRID,
+}
 
 class CustomSourceManagerScreen : Screen() {
     @Composable
@@ -351,6 +359,7 @@ class CustomSourceManagerScreen : Screen() {
     ) {
         var config by remember(initial) { mutableStateOf(initial) }
         var permissionConfirmed by remember(initial) { mutableStateOf(false) }
+        var builderMode by remember(initial) { mutableStateOf(CustomSourceBuilderMode.HYBRID) }
         var saveError by remember(initial) { mutableStateOf<String?>(null) }
         var samplePageUrl by remember(initial) {
             mutableStateOf(
@@ -399,6 +408,37 @@ class CustomSourceManagerScreen : Screen() {
                 ) {
                     Text(stringResource(KMR.strings.custom_source_path_help), style = MaterialTheme.typography.bodySmall)
                     Text(stringResource(KMR.strings.custom_source_site_terms), style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        stringResource(KMR.strings.custom_source_builder_mode_title),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    CustomSourceBuilderMode.entries.forEach { mode ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clickable { builderMode = mode },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = builderMode == mode, onClick = { builderMode = mode })
+                            Text(
+                                stringResource(
+                                    when (mode) {
+                                        CustomSourceBuilderMode.AUTOMATIC -> KMR.strings.custom_source_builder_mode_automatic
+                                        CustomSourceBuilderMode.MANUAL -> KMR.strings.custom_source_builder_mode_manual
+                                        CustomSourceBuilderMode.HYBRID -> KMR.strings.custom_source_mode_hybrid
+                                    },
+                                ),
+                            )
+                        }
+                    }
+                    Text(
+                        stringResource(
+                            when (builderMode) {
+                                CustomSourceBuilderMode.AUTOMATIC -> KMR.strings.custom_source_builder_mode_automatic_summary
+                                CustomSourceBuilderMode.MANUAL -> KMR.strings.custom_source_builder_mode_manual_summary
+                                CustomSourceBuilderMode.HYBRID -> KMR.strings.custom_source_mode_hybrid_summary
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                     Row {
                         Checkbox(checked = permissionConfirmed, onCheckedChange = { permissionConfirmed = it })
                         Text(
@@ -422,68 +462,70 @@ class CustomSourceManagerScreen : Screen() {
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
-                    Button(
-                        enabled = permissionConfirmed && !isAutoDetecting && config.baseUrl.isNotBlank() && samplePageUrl.isNotBlank(),
-                        onClick = {
-                            scope.launch {
-                                isAutoDetecting = true
-                                autoDetection = null
-                                noAutoDetection = false
-                                autoDetectionError = null
-                                try {
-                                    val result = CustomHtmlSource(config).autoDetectCatalog(samplePageUrl)
-                                    autoDetection = result
-                                    noAutoDetection = result == null
-                                    if (result != null) {
-                                        config = config.copy(
-                                            mangaListSelector = result.mangaListSelector,
-                                            mangaTitleSelector = result.mangaTitleSelector,
-                                            mangaUrlSelector = result.mangaUrlSelector,
-                                            mangaCoverSelector = result.mangaCoverSelector ?: config.mangaCoverSelector,
-                                            mangaCoverAttribute = result.mangaCoverAttribute ?: config.mangaCoverAttribute,
-                                            nextPageSelector = result.nextPageSelector ?: config.nextPageSelector,
-                                        )
+                    if (builderMode != CustomSourceBuilderMode.MANUAL) {
+                        Button(
+                            enabled = permissionConfirmed && !isAutoDetecting && config.baseUrl.isNotBlank() && samplePageUrl.isNotBlank(),
+                            onClick = {
+                                scope.launch {
+                                    isAutoDetecting = true
+                                    autoDetection = null
+                                    noAutoDetection = false
+                                    autoDetectionError = null
+                                    try {
+                                        val result = CustomHtmlSource(config).autoDetectCatalog(samplePageUrl)
+                                        autoDetection = result
+                                        noAutoDetection = result == null
+                                        if (result != null) {
+                                            config = config.copy(
+                                                mangaListSelector = result.mangaListSelector,
+                                                mangaTitleSelector = result.mangaTitleSelector,
+                                                mangaUrlSelector = result.mangaUrlSelector,
+                                                mangaCoverSelector = result.mangaCoverSelector ?: config.mangaCoverSelector,
+                                                mangaCoverAttribute = result.mangaCoverAttribute ?: config.mangaCoverAttribute,
+                                                nextPageSelector = result.nextPageSelector ?: config.nextPageSelector,
+                                            )
+                                        }
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        autoDetectionError = e.message ?: "Catalog detection failed. Check the sample page and try again."
+                                    } finally {
+                                        isAutoDetecting = false
                                     }
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    autoDetectionError = e.message ?: "Catalog detection failed. Check the sample page and try again."
-                                } finally {
-                                    isAutoDetecting = false
                                 }
-                            }
-                        },
-                    ) {
-                        Text(
-                            stringResource(
-                                if (isAutoDetecting) {
-                                    KMR.strings.custom_source_auto_detecting
-                                } else {
-                                    KMR.strings.custom_source_auto_detect_catalog
-                                },
-                            ),
-                        )
-                    }
-                    autoDetection?.let { detection ->
-                        Text(
-                            stringResource(
-                                KMR.strings.custom_source_auto_detect_success,
-                                detection.matchingCards,
-                                detection.detectedSelectorCount,
-                            ),
-                            color = MaterialTheme.colorScheme.primary,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                    if (noAutoDetection) {
-                        Text(
-                            stringResource(KMR.strings.custom_source_auto_detect_none),
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                    autoDetectionError?.let {
-                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            },
+                        ) {
+                            Text(
+                                stringResource(
+                                    if (isAutoDetecting) {
+                                        KMR.strings.custom_source_auto_detecting
+                                    } else {
+                                        KMR.strings.custom_source_auto_detect_catalog
+                                    },
+                                ),
+                            )
+                        }
+                        autoDetection?.let { detection ->
+                            Text(
+                                stringResource(
+                                    KMR.strings.custom_source_auto_detect_success,
+                                    detection.matchingCards,
+                                    detection.detectedSelectorCount,
+                                ),
+                                color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        if (noAutoDetection) {
+                            Text(
+                                stringResource(KMR.strings.custom_source_auto_detect_none),
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        autoDetectionError?.let {
+                            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                     ConfigField(KMR.strings.custom_source_name, config.name) { config = config.copy(name = it) }
                     ConfigField(KMR.strings.custom_source_language, config.lang) { config = config.copy(lang = it) }

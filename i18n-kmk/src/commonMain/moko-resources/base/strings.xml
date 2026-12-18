@@ -319,4 +319,11 @@
     <string name="custom_source_auto_detect_none">No consistent catalog card pattern was found. Enter selectors manually or use Pick on individual fields.</string>
     <string name="custom_source_builder_advanced_mode">Show advanced detail and chapter fields</string>
     <string name="custom_source_builder_basic_mode">Hide advanced fields</string>
+    <string name="custom_source_builder_mode_title">Source builder mode</string>
+    <string name="custom_source_builder_mode_automatic">Automatic</string>
+    <string name="custom_source_builder_mode_manual">Manual</string>
+    <string name="custom_source_mode_hybrid">Hybrid</string>
+    <string name="custom_source_builder_mode_automatic_summary">Analyze the sample catalog page and fill in reliable catalog selectors. Review the generated fields; details, chapters, and reading pages may need manual selectors.</string>
+    <string name="custom_source_builder_mode_manual_summary">Configure selectors yourself with CSS fields, suggestions, and the sanitized visual picker. No site scripts or remote resources are executed.</string>
+    <string name="custom_source_mode_hybrid_summary">Start with automatic catalog detection, then refine or complete selectors manually. This is the recommended mode for most sites.</string>
 </resources>

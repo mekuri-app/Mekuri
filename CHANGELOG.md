@@ -17,7 +17,7 @@ upstream history, see [Komikku's changelog](.github/UPSTREAM_CHANGELOG.md).
 - Isolate custom-source requests from app cookies, redirects, system proxies, and non-public DNS addresses, with bounded definitions and low request rates.
 - Add persistent per-source enable controls and catalog-to-page-list diagnostics for custom source configurations.
 - Auto-detect recurring catalog cards, titles, links, covers, and clear next-page signals from same-origin sample pages; keep uncertain fields editable and provide a sanitized tap-to-pick preview with no site scripts or remote resources.
-- Simplify custom source setup with a basic/advanced editor mode that keeps optional detail, chapter, page-image, and host settings out of the way until needed.
+- Simplify custom source setup with a basic/advanced editor mode that keeps optional detail, chapter, page-image, and host settings out of the way until needed; add Automatic, Manual, and Hybrid workflows with clear guidance on what can be detected versus configured manually.
 - Bound concurrent metadata and chapter fetches triggered by bulk library additions.
 - Enable Komga, Kavita, and Suwayomi tracker searches through their installed reading-source catalogs, isolating per-source failures.
 - Build and ABI-verify all five release APKs in CI, with install/cold-launch smoke checks on x86_64 and 32-bit x86 emulators.
