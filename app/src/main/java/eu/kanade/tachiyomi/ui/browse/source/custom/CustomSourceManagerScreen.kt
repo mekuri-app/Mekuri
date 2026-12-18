@@ -666,7 +666,14 @@ class CustomSourceManagerScreen : Screen() {
                                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                             }
                         }
-                        if (!showVisualPreview && selectorCandidates.isEmpty() && !isAnalyzing && !isLoadingVisualPreview && analysisError == null && visualError == null) {
+                        if (
+                            !showVisualPreview &&
+                                selectorCandidates.isEmpty() &&
+                                !isAnalyzing &&
+                                !isLoadingVisualPreview &&
+                                analysisError == null &&
+                                visualError == null
+                        ) {
                             Text(
                                 stringResource(KMR.strings.custom_source_selector_empty),
                                 style = MaterialTheme.typography.bodySmall,
@@ -675,36 +682,36 @@ class CustomSourceManagerScreen : Screen() {
                         if (!showVisualPreview) {
                             LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
                                 items(selectorCandidates, key = { it.selector }) { candidate ->
-                                Card(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            config = target.apply(config, candidate.selector)
-                                            selectorApplied = true
-                                            selectorTarget = null
-                                            analysisError = null
-                                        },
-                                ) {
-                                    Column(
-                                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    Card(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                config = target.apply(config, candidate.selector)
+                                                selectorApplied = true
+                                                selectorTarget = null
+                                                analysisError = null
+                                            },
                                     ) {
-                                        Text(candidate.selector, style = MaterialTheme.typography.titleSmall)
-                                        Text(
-                                            stringResource(
-                                                KMR.strings.custom_source_selector_match_count,
-                                                candidate.matchCount,
-                                                candidate.tagName,
-                                            ),
-                                            style = MaterialTheme.typography.bodySmall,
-                                        )
-                                        if (candidate.sampleText.isNotBlank()) {
-                                            Text(candidate.sampleText, style = MaterialTheme.typography.bodySmall)
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            Text(candidate.selector, style = MaterialTheme.typography.titleSmall)
+                                            Text(
+                                                stringResource(
+                                                    KMR.strings.custom_source_selector_match_count,
+                                                    candidate.matchCount,
+                                                    candidate.tagName,
+                                                ),
+                                                style = MaterialTheme.typography.bodySmall,
+                                            )
+                                            if (candidate.sampleText.isNotBlank()) {
+                                                Text(candidate.sampleText, style = MaterialTheme.typography.bodySmall)
+                                            }
                                         }
                                     }
                                 }
                             }
-                        }
                         }
                     }
                 },

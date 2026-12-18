@@ -9,6 +9,7 @@ import android.webkit.WebViewClient
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import eu.kanade.tachiyomi.source.custom.CustomSourceConfig
 
 internal data class VisualSelectorResult(
     val selector: String,

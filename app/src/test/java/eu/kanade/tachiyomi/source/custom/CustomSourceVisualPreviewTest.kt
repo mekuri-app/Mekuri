@@ -38,7 +38,9 @@ class CustomSourceVisualPreviewTest {
         preview.contains("connect-src 'none'") shouldBe true
         preview.contains("img-src 'none'") shouldBe true
         parsedPreview.select("script").size shouldBe 1
-        parsedPreview.select("iframe, link, meta[http-equiv=refresh], img[src], a[href], [onclick], [onerror], [style]").isEmpty() shouldBe true
+        parsedPreview.select(
+            "iframe, link, meta[http-equiv=refresh], img[src], a[href], [onclick], [onerror], [style]",
+        ).isEmpty() shouldBe true
         parsedPreview.select("#mekuri-selector-root").size shouldBe 1
         parsedPreview.select("#MekuriSelector").size shouldBe 0
         parsedPreview.select(".manga-card h2").text() shouldBe "Quiet Moon"
