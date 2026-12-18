@@ -109,7 +109,7 @@ class CustomSourceManagerScreen : Screen() {
                             listOf(sourceJson.decodeFromJsonElement<CustomSourceConfig>(element))
                         }
                         require(incoming.isNotEmpty()) { "The selected file contains no source definitions." }
-                        require(incoming.size + definitions.size <= MAX_SOURCE_COUNT) { "The source limit is $MAX_SOURCE_COUNT definitions." }
+                        require(incoming.size + definitions.size <= CustomSourceConfig.MAX_SOURCE_COUNT) { "The source limit is $CustomSourceConfig.MAX_SOURCE_COUNT definitions." }
                         incoming.forEach { definition ->
                             val errors = definition.validate()
                             require(errors.isEmpty()) { "${definition.name}: ${errors.joinToString()}" }
@@ -139,9 +139,9 @@ class CustomSourceManagerScreen : Screen() {
                         val duplicate = definitions.withIndex().any { (index, existing) ->
                             index != editorIndex && existing.validate().isEmpty() && CustomHtmlSource(existing).id == currentId
                         }
-                        val addingPastLimit = editorIndex == null && definitions.size >= MAX_SOURCE_COUNT
+                        val addingPastLimit = editorIndex == null && definitions.size >= CustomSourceConfig.MAX_SOURCE_COUNT
                         if (addingPastLimit) {
-                            "The source limit is $MAX_SOURCE_COUNT definitions."
+                            "The source limit is ${CustomSourceConfig.MAX_SOURCE_COUNT} definitions."
                         } else if (duplicate) {
                             "A source with the same name and language already exists."
                         } else {
@@ -244,7 +244,7 @@ class CustomSourceManagerScreen : Screen() {
                         editorIndex = null
                         editorConfig = emptyConfig()
                     },
-                    enabled = definitions.size < MAX_SOURCE_COUNT,
+                    enabled = definitions.size < CustomSourceConfig.MAX_SOURCE_COUNT,
                 ) {
                     Text(stringResource(KMR.strings.custom_source_add))
                 }
@@ -403,7 +403,6 @@ class CustomSourceManagerScreen : Screen() {
 
     companion object {
         private const val MAX_IMPORT_BYTES = 1 * 1024 * 1024
-        private const val MAX_SOURCE_COUNT = 30
         private val sourceJson = Json {
             ignoreUnknownKeys = true
             prettyPrint = true

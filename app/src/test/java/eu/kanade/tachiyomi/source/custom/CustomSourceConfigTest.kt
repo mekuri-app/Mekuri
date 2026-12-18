@@ -23,6 +23,8 @@ class CustomSourceConfigTest {
     fun `rejects cross-origin templates and executable or pathological selectors`() {
         validConfig(searchPath = "//elsewhere.example.org/search?q={query}").validate()
             .contains("The search path must be a same-origin path template.") shouldBe true
+        validConfig(searchPath = "/search?q={unknown").validate()
+            .contains("The search path must be a same-origin path template.") shouldBe true
         validConfig(mangaListSelector = "div:has(script)").validate()
             .contains("The manga list selector is empty or uses unsupported/unsafe syntax.") shouldBe true
         validConfig(mangaTitleSelector = ":matches((a+)+)").validate()
@@ -34,6 +36,22 @@ class CustomSourceConfigTest {
         val errors = validConfig().copy(popularPath = "", searchPath = "").validate()
         errors.contains("Popular path is required.") shouldBe true
         errors.contains("Search path is required.") shouldBe true
+    }
+
+    @Test
+    fun `rejects base paths and excessive image host allowlists`() {
+        val pathError = "Base URL must be an HTTPS origin on a public DNS hostname, with no credentials, query, or fragment."
+        validConfig(baseUrl = "https://reader.example.org/catalog").validate().contains(pathError) shouldBe true
+
+        val excessiveHosts = (0..CustomSourceConfig.MAX_ALLOWED_IMAGE_HOSTS)
+            .map { "images$it.example.org" }
+            .toSet()
+        validConfig().copy(allowedImageHosts = excessiveHosts).validate()
+            .contains("At most ${CustomSourceConfig.MAX_ALLOWED_IMAGE_HOSTS} additional image hosts are allowed.") shouldBe true
+
+        val tooLongHost = "a.".repeat(127) + "a"
+        validConfig().copy(allowedImageHosts = setOf(tooLongHost)).validate()
+            .any { it.contains("Image host") && it.contains("not a valid public DNS hostname") } shouldBe true
     }
 
     @Test

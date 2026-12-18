@@ -50,12 +50,18 @@ data class CustomSourceConfig(
         if (!LANGUAGE_PATTERN.matches(lang)) add("Language must be a two-letter lowercase code.")
         if (popularPath.isBlank()) add("Popular path is required.")
         if (searchPath.isBlank()) add("Search path is required.")
+        if (baseUrl.length > MAX_BASE_URL_LENGTH) add("Base URL exceeds the $MAX_BASE_URL_LENGTH character limit.")
+        if (allowedImageHosts.size > MAX_ALLOWED_IMAGE_HOSTS) {
+            add("At most $MAX_ALLOWED_IMAGE_HOSTS additional image hosts are allowed.")
+        }
 
         val base = runCatching { URI(canonicalBaseUrl) }.getOrNull()
         if (
             base == null ||
             base.scheme != "https" ||
             base.host.isNullOrBlank() ||
+            base.host.length > MAX_HOST_LENGTH ||
+            (!base.rawPath.isNullOrEmpty() && base.rawPath != "/") ||
             base.rawUserInfo != null ||
             base.rawQuery != null ||
             base.rawFragment != null ||
@@ -74,6 +80,7 @@ data class CustomSourceConfig(
 
         (allowedImageHosts + listOfNotNull(base?.host)).forEach { host ->
             if (
+                host.length > MAX_HOST_LENGTH ||
                 !HOST_PATTERN.matches(host.lowercase(Locale.ROOT)) ||
                 IPV4_PATTERN.matches(host) ||
                 host.endsWith(".local", true) ||
@@ -123,14 +130,8 @@ data class CustomSourceConfig(
         if (path.length > MAX_PATH_LENGTH || path.any(Char::isISOControl)) return false
         if (!path.startsWith('/') || path.startsWith("//") || path.contains('\\')) return false
         if (path.contains("://") || path.contains("@")) return false
-        val unknownPlaceholder = Regex("\\{[^{}]*}").findAll(path)
-            .any { it.value !in setOf("{page}", "{query}") }
-        if (
-            unknownPlaceholder ||
-            (path.contains('{') != path.contains("{page}") && path.contains('{') != path.contains("{query}"))
-        ) {
-            return false
-        }
+        val pathWithoutPlaceholders = path.replace("{page}", "").replace("{query}", "")
+        if (pathWithoutPlaceholders.any { it == '{' || it == '}' }) return false
         return runCatching {
             val replaced = path.replace("{page}", "1").replace("{query}", "query")
             val resolved = URI(canonicalBaseUrl).resolve(replaced)
@@ -147,6 +148,11 @@ data class CustomSourceConfig(
 
     companion object {
         const val MAX_NAME_LENGTH = 80
+        const val MAX_BASE_URL_LENGTH = 270
+        const val MAX_HOST_LENGTH = 253
+        const val MAX_ALLOWED_IMAGE_HOSTS = 8
+        const val MAX_SOURCE_COUNT = 30
+        const val MAX_DEFINITIONS_JSON_CHARS = 1 * 1024 * 1024
         const val MAX_PATH_LENGTH = 512
         const val MAX_SELECTOR_LENGTH = 180
         const val MAX_SELECTOR_GROUPS = 8

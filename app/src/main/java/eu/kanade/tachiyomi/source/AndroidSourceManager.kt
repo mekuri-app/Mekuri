@@ -157,7 +157,14 @@ class AndroidSourceManager(
                     }
 
                     val customSources = runCatching {
-                        customSourceJson.decodeFromString<List<CustomSourceConfig>>(customDefinitions)
+                        require(customDefinitions.length <= CustomSourceConfig.MAX_DEFINITIONS_JSON_CHARS) {
+                            "Custom source definitions exceed the configured size limit."
+                        }
+                        customSourceJson.decodeFromString<List<CustomSourceConfig>>(customDefinitions).also {
+                            require(it.size <= CustomSourceConfig.MAX_SOURCE_COUNT) {
+                                "Custom source definitions exceed the configured count limit."
+                            }
+                        }
                     }.getOrElse { error ->
                         this@AndroidSourceManager.xLogE("Unable to parse custom source definitions", error)
                         emptyList()
