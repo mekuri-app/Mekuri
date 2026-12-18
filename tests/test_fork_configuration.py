@@ -138,6 +138,7 @@ class ForkConfigurationTest(unittest.TestCase):
         screen = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/browse/trackersearch/TrackerCatalogSearchScreen.kt")
         self.assertIn("provider in enabledProviders", screen)
         self.assertIn("provider == defaultProvider", screen)
+        self.assertIn("import tachiyomi.presentation.core.util.collectAsState", screen)
 
     def test_tracker_catalog_results_route_to_configured_manga_sources(self):
         screen = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/browse/trackersearch/TrackerCatalogSearchScreen.kt")
