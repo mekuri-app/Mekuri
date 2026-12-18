@@ -15,7 +15,9 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import com.materialkolor.PaletteStyle
 import eu.kanade.core.preference.asState
 import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.domain.ui.model.AppIcon
 import eu.kanade.domain.ui.model.AppTheme
+import eu.kanade.tachiyomi.ui.main.AppIconManager
 import eu.kanade.domain.ui.model.TabletUiMode
 import eu.kanade.domain.ui.model.ThemeMode
 import eu.kanade.domain.ui.model.setAppCompatDelegateThemeMode
@@ -106,6 +108,20 @@ object SettingsAppearanceScreen : SearchableSettings {
                     subtitle = stringResource(KMR.strings.custom_color_description),
                     enabled = appTheme == AppTheme.CUSTOM,
                     onClick = { navigator.push(AppCustomThemeColorPickerScreen()) },
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = uiPreferences.appIcon,
+                    entries = mapOf(
+                        AppIcon.DEFAULT to stringResource(KMR.strings.app_icon_default),
+                        AppIcon.INK to stringResource(KMR.strings.app_icon_ink),
+                        AppIcon.PAPER to stringResource(KMR.strings.app_icon_paper),
+                    ).toImmutableMap(),
+                    title = stringResource(KMR.strings.pref_app_icon),
+                    subtitle = stringResource(KMR.strings.pref_app_icon_summary),
+                    onValueChanged = {
+                        AppIconManager.apply(context, it)
+                        true
+                    },
                 ),
                 Preference.PreferenceItem.ListPreference(
                     preference = uiPreferences.customThemeStyle,

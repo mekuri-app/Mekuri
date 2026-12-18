@@ -248,4 +248,9 @@
     <string name="pref_discord_show_download_button_summary">Displays a button to download the app</string>
     <string name="pref_discord_show_discord_button">Show Discord Button</string>
     <string name="pref_discord_show_discord_button_summary">Displays a button to join the Discord server</string>
+    <string name="pref_app_icon">App icon</string>
+    <string name="pref_app_icon_summary">Choose the launcher icon shown on your home screen</string>
+    <string name="app_icon_default">Mekuri dark</string>
+    <string name="app_icon_ink">Ink</string>
+    <string name="app_icon_paper">Paper</string>
 </resources>

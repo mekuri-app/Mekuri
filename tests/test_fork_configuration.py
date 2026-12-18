@@ -49,6 +49,29 @@ class ForkConfigurationTest(unittest.TestCase):
         self.assertTrue(paths[0].startswith("M58.71,79.32"))
         self.assertEqual(colors, ["#FFFFFFFF"] * 5 + ["#FF263A75"])
 
+    def test_launcher_aliases_offer_persistent_icon_choices(self):
+        manifest = ET.parse(ROOT / "app/src/main/AndroidManifest.xml").getroot()
+        ns = "{http://schemas.android.com/apk/res/android}"
+        aliases = {
+            alias.get(f"{ns}name"): alias
+            for alias in manifest.find("application").findall("activity-alias")
+        }
+        expected = {
+            ".ui.main.MainActivityDefaultIcon": "@mipmap/ic_launcher",
+            ".ui.main.MainActivityInkIcon": "@mipmap/ic_launcher_ink",
+            ".ui.main.MainActivityPaperIcon": "@mipmap/ic_launcher_paper",
+        }
+        self.assertEqual(set(aliases), set(expected))
+        self.assertEqual(sum(alias.get(f"{ns}enabled") == "true" for alias in aliases.values()), 1)
+        for name, icon in expected.items():
+            self.assertEqual(aliases[name].get(f"{ns}icon"), icon)
+            self.assertIsNotNone(aliases[name].find("intent-filter"))
+        manager = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/main/AppIconManager.kt")
+        for icon in ("DEFAULT", "INK", "PAPER"):
+            self.assertIn(f"AppIcon.{icon}", manager)
+        self.assertIn("pref_app_icon", self.text("app/src/main/java/eu/kanade/domain/ui/UiPreferences.kt"))
+        self.assertIn("AppIconManager.apply(context, it)", self.text("app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsAppearanceScreen.kt"))
+
     def test_about_screen_and_in_app_icons_use_mekuri(self):
         source = self.text("app/src/main/java/eu/kanade/presentation/more/settings/screen/about/AboutScreen.kt")
         self.assertIn("https://github.com/mekuri-app/Mekuri", source)
