@@ -368,6 +368,10 @@ class CustomSourceManagerScreen : Screen() {
                     .replace("{query}", "sample"),
             )
         }
+        var detailSamplePageUrl by remember(initial) { mutableStateOf("") }
+        var readerSamplePageUrl by remember(initial) { mutableStateOf("") }
+        var isAnalyzingPageFields by remember(initial) { mutableStateOf(false) }
+        var pageAnalysisStatus by remember(initial) { mutableStateOf<String?>(null) }
         var selectorTarget by remember(initial) { mutableStateOf<SelectorTarget?>(null) }
         var selectorCandidates by remember(initial) { mutableStateOf<List<CustomSourceSelectorCandidate>>(emptyList()) }
         var selectorApplied by remember(initial) { mutableStateOf(false) }
@@ -385,6 +389,15 @@ class CustomSourceManagerScreen : Screen() {
         var visualError by remember(initial) { mutableStateOf<String?>(null) }
         val scope = rememberCoroutineScope()
         val invalidVisualSelectorMessage = stringResource(KMR.strings.custom_source_visual_invalid)
+        val noDetailDetectionMessage = stringResource(KMR.strings.custom_source_detail_detection_none)
+        val detailDetectionSuccessMessage = stringResource(KMR.strings.custom_source_detail_detection_success)
+        val noChapterDetectionMessage = stringResource(KMR.strings.custom_source_chapter_detection_none)
+        val chapterDetectionSuccessMessage = stringResource(KMR.strings.custom_source_chapter_detection_success)
+        val noReaderDetectionMessage = stringResource(KMR.strings.custom_source_reader_detection_none)
+        val readerDetectionSuccessMessage = stringResource(KMR.strings.custom_source_reader_detection_success)
+        val detailDetectionFailureMessage = stringResource(KMR.strings.custom_source_detail_detection_failed)
+        val chapterDetectionFailureMessage = stringResource(KMR.strings.custom_source_chapter_detection_failed)
+        val readerDetectionFailureMessage = stringResource(KMR.strings.custom_source_reader_detection_failed)
         val errors = remember(config) { config.validate() }
 
         fun clearPagePreview() {
@@ -579,6 +592,108 @@ class CustomSourceManagerScreen : Screen() {
                         )
                     }
                     if (showAdvancedFields) {
+                        ConfigField(KMR.strings.custom_source_detail_sample_url, detailSamplePageUrl) {
+                            detailSamplePageUrl = it
+                            pageAnalysisStatus = null
+                        }
+                        Button(
+                            enabled = permissionConfirmed && !isAnalyzingPageFields && detailSamplePageUrl.isNotBlank(),
+                            onClick = {
+                                scope.launch {
+                                    isAnalyzingPageFields = true
+                                    pageAnalysisStatus = null
+                                    try {
+                                        val result = CustomHtmlSource(config).autoDetectDetails(detailSamplePageUrl)
+                                        if (result == null) {
+                                            pageAnalysisStatus = noDetailDetectionMessage
+                                        } else {
+                                            config = config.copy(
+                                                detailTitleSelector = result.detailTitleSelector ?: config.detailTitleSelector,
+                                                descriptionSelector = result.descriptionSelector ?: config.descriptionSelector,
+                                                authorSelector = result.authorSelector ?: config.authorSelector,
+                                                artistSelector = result.artistSelector ?: config.artistSelector,
+                                                genreSelector = result.genreSelector ?: config.genreSelector,
+                                            )
+                                            pageAnalysisStatus = detailDetectionSuccessMessage
+                                        }
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        pageAnalysisStatus = e.message ?: detailDetectionFailureMessage
+                                    } finally {
+                                        isAnalyzingPageFields = false
+                                    }
+                                }
+                            },
+                        ) {
+                            Text(stringResource(KMR.strings.custom_source_auto_detect_details))
+                        }
+                        Button(
+                            enabled = permissionConfirmed && !isAnalyzingPageFields && detailSamplePageUrl.isNotBlank(),
+                            onClick = {
+                                scope.launch {
+                                    isAnalyzingPageFields = true
+                                    pageAnalysisStatus = null
+                                    try {
+                                        val result = CustomHtmlSource(config).autoDetectChapterList(detailSamplePageUrl)
+                                        if (result == null) {
+                                            pageAnalysisStatus = noChapterDetectionMessage
+                                        } else {
+                                            config = config.copy(
+                                                chapterListSelector = result.chapterListSelector,
+                                                chapterTitleSelector = result.chapterTitleSelector,
+                                                chapterUrlSelector = result.chapterUrlSelector,
+                                            )
+                                            pageAnalysisStatus = chapterDetectionSuccessMessage
+                                        }
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        pageAnalysisStatus = e.message ?: chapterDetectionFailureMessage
+                                    } finally {
+                                        isAnalyzingPageFields = false
+                                    }
+                                }
+                            },
+                        ) {
+                            Text(stringResource(KMR.strings.custom_source_auto_detect_chapters))
+                        }
+                        ConfigField(KMR.strings.custom_source_reader_sample_url, readerSamplePageUrl) {
+                            readerSamplePageUrl = it
+                            pageAnalysisStatus = null
+                        }
+                        Button(
+                            enabled = permissionConfirmed && !isAnalyzingPageFields && readerSamplePageUrl.isNotBlank(),
+                            onClick = {
+                                scope.launch {
+                                    isAnalyzingPageFields = true
+                                    pageAnalysisStatus = null
+                                    try {
+                                        val result = CustomHtmlSource(config).autoDetectReaderPages(readerSamplePageUrl)
+                                        if (result == null) {
+                                            pageAnalysisStatus = noReaderDetectionMessage
+                                        } else {
+                                            config = config.copy(
+                                                pageImageSelector = result.pageImageSelector,
+                                                pageImageAttribute = result.pageImageAttribute,
+                                            )
+                                            pageAnalysisStatus = readerDetectionSuccessMessage
+                                        }
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        pageAnalysisStatus = e.message ?: readerDetectionFailureMessage
+                                    } finally {
+                                        isAnalyzingPageFields = false
+                                    }
+                                }
+                            },
+                        ) {
+                            Text(stringResource(KMR.strings.custom_source_auto_detect_reader_pages))
+                        }
+                        pageAnalysisStatus?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall)
+                        }
                         SelectorConfigField(
                             label = KMR.strings.custom_source_details_title_selector,
                             value = config.detailTitleSelector,

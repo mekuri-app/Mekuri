@@ -323,7 +323,21 @@
     <string name="custom_source_builder_mode_automatic">Automatic</string>
     <string name="custom_source_builder_mode_manual">Manual</string>
     <string name="custom_source_mode_hybrid">Hybrid</string>
-    <string name="custom_source_builder_mode_automatic_summary">Analyze the sample catalog page and fill in reliable catalog selectors. Review the generated fields; details, chapters, and reading pages may need manual selectors.</string>
+    <string name="custom_source_builder_mode_automatic_summary">Analyze sample catalog, manga detail, chapter-list, and reader pages to suggest selectors where structure is clear. Review every suggestion; detection is heuristic and may leave fields for manual configuration.</string>
     <string name="custom_source_builder_mode_manual_summary">Configure selectors yourself with CSS fields, suggestions, and the sanitized visual picker. No site scripts or remote resources are executed.</string>
     <string name="custom_source_mode_hybrid_summary">Start with automatic catalog detection, then refine or complete selectors manually. This is the recommended mode for most sites.</string>
+    <string name="custom_source_detail_sample_url">Sample manga detail page URL</string>
+    <string name="custom_source_reader_sample_url">Sample chapter reading page URL</string>
+    <string name="custom_source_auto_detect_details">Detect detail selectors</string>
+    <string name="custom_source_auto_detect_chapters">Detect chapter list selectors</string>
+    <string name="custom_source_auto_detect_reader_pages">Detect reader page images</string>
+    <string name="custom_source_detail_detection_none">No reliable detail selectors were found. Configure the fields manually or use the visual picker.</string>
+    <string name="custom_source_detail_detection_success">Detail suggestions were applied. Review each field before saving.</string>
+    <string name="custom_source_chapter_detection_none">No reliable repeated chapter rows were found. Configure the fields manually or use the visual picker.</string>
+    <string name="custom_source_chapter_detection_success">Chapter suggestions were applied. Review each field before saving.</string>
+    <string name="custom_source_reader_detection_none">No usable reader image selector was found. Configure the fields manually or use the visual picker.</string>
+    <string name="custom_source_reader_detection_success">Reader image suggestions were applied. Review the selector and attribute before saving.</string>
+    <string name="custom_source_detail_detection_failed">Detail page analysis failed.</string>
+    <string name="custom_source_chapter_detection_failed">Chapter list analysis failed.</string>
+    <string name="custom_source_reader_detection_failed">Reader page analysis failed.</string>
 </resources>

@@ -80,6 +80,24 @@ class CustomHtmlSource(
             CustomSourceAutoAnalyzer.analyze(fetchDocument(url))
         }
 
+    /** Detects likely metadata selectors from a user-provided manga detail page. */
+    suspend fun autoDetectDetails(url: String): CustomSourceDetailsDetection? =
+        withContext(Dispatchers.Default) {
+            CustomSourcePageAnalyzer.analyzeDetails(fetchDocument(url))
+        }
+
+    /** Detects repeated chapter rows from a user-provided manga detail page. */
+    suspend fun autoDetectChapterList(url: String): CustomSourceChapterDetection? =
+        withContext(Dispatchers.Default) {
+            CustomSourcePageAnalyzer.analyzeChapterList(fetchDocument(url))
+        }
+
+    /** Detects page-image selectors and their lazy-load attribute from a user-provided reader page. */
+    suspend fun autoDetectReaderPages(url: String): CustomSourceReaderPageDetection? =
+        withContext(Dispatchers.Default) {
+            CustomSourcePageAnalyzer.analyzeReaderPages(fetchDocument(url))
+        }
+
     override suspend fun getPopularManga(page: Int): MangasPage =
         parseListing(fetchDocument(expandPath(definition.popularPath, page)))
 
