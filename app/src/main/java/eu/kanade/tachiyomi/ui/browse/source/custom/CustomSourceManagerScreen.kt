@@ -39,6 +39,7 @@ import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.source.custom.CustomHtmlSource
+import eu.kanade.tachiyomi.source.custom.CustomSourceAutoDetection
 import eu.kanade.tachiyomi.source.custom.CustomSourceConfig
 import eu.kanade.tachiyomi.source.custom.CustomSourceSelectorCandidate
 import kotlinx.coroutines.CancellationException
@@ -363,6 +364,10 @@ class CustomSourceManagerScreen : Screen() {
         var selectorApplied by remember(initial) { mutableStateOf(false) }
         var isAnalyzing by remember(initial) { mutableStateOf(false) }
         var analysisError by remember(initial) { mutableStateOf<String?>(null) }
+        var isAutoDetecting by remember(initial) { mutableStateOf(false) }
+        var autoDetection by remember(initial) { mutableStateOf<CustomSourceAutoDetection?>(null) }
+        var noAutoDetection by remember(initial) { mutableStateOf(false) }
+        var autoDetectionError by remember(initial) { mutableStateOf<String?>(null) }
         var visualPreviewHtml by remember(initial) { mutableStateOf<String?>(null) }
         var isLoadingVisualPreview by remember(initial) { mutableStateOf(false) }
         var showVisualPreview by remember(initial) { mutableStateOf(false) }
@@ -375,6 +380,9 @@ class CustomSourceManagerScreen : Screen() {
         fun clearPagePreview() {
             selectorCandidates = emptyList()
             analysisError = null
+            autoDetection = null
+            noAutoDetection = false
+            autoDetectionError = null
             visualPreviewHtml = null
             showVisualPreview = false
             visualSelection = null
@@ -412,6 +420,69 @@ class CustomSourceManagerScreen : Screen() {
                             color = MaterialTheme.colorScheme.primary,
                             style = MaterialTheme.typography.bodySmall,
                         )
+                    }
+                    Button(
+                        enabled = permissionConfirmed && !isAutoDetecting && config.baseUrl.isNotBlank() && samplePageUrl.isNotBlank(),
+                        onClick = {
+                            scope.launch {
+                                isAutoDetecting = true
+                                autoDetection = null
+                                noAutoDetection = false
+                                autoDetectionError = null
+                                try {
+                                    val result = CustomHtmlSource(config).autoDetectCatalog(samplePageUrl)
+                                    autoDetection = result
+                                    noAutoDetection = result == null
+                                    if (result != null) {
+                                        config = config.copy(
+                                            mangaListSelector = result.mangaListSelector,
+                                            mangaTitleSelector = result.mangaTitleSelector,
+                                            mangaUrlSelector = result.mangaUrlSelector,
+                                            mangaCoverSelector = result.mangaCoverSelector ?: config.mangaCoverSelector,
+                                            mangaCoverAttribute = result.mangaCoverAttribute ?: config.mangaCoverAttribute,
+                                            nextPageSelector = result.nextPageSelector ?: config.nextPageSelector,
+                                        )
+                                    }
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    autoDetectionError = e.message ?: "Catalog detection failed. Check the sample page and try again."
+                                } finally {
+                                    isAutoDetecting = false
+                                }
+                            }
+                        },
+                    ) {
+                        Text(
+                            stringResource(
+                                if (isAutoDetecting) {
+                                    KMR.strings.custom_source_auto_detecting
+                                } else {
+                                    KMR.strings.custom_source_auto_detect_catalog
+                                },
+                            ),
+                        )
+                    }
+                    autoDetection?.let { detection ->
+                        Text(
+                            stringResource(
+                                KMR.strings.custom_source_auto_detect_success,
+                                detection.matchingCards,
+                                detection.detectedSelectorCount,
+                            ),
+                            color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    if (noAutoDetection) {
+                        Text(
+                            stringResource(KMR.strings.custom_source_auto_detect_none),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    autoDetectionError?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
                     ConfigField(KMR.strings.custom_source_name, config.name) { config = config.copy(name = it) }
                     ConfigField(KMR.strings.custom_source_language, config.lang) { config = config.copy(lang = it) }

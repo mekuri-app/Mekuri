@@ -74,6 +74,12 @@ class CustomHtmlSource(
             CustomSourceVisualPreview.render(fetchDocument(url))
         }
 
+    /** Detects the catalog card, title, link, cover, and an unambiguous next-page selector when present. */
+    suspend fun autoDetectCatalog(url: String): CustomSourceAutoDetection? =
+        withContext(Dispatchers.Default) {
+            CustomSourceAutoAnalyzer.analyze(fetchDocument(url))
+        }
+
     override suspend fun getPopularManga(page: Int): MangasPage =
         parseListing(fetchDocument(expandPath(definition.popularPath, page)))
 

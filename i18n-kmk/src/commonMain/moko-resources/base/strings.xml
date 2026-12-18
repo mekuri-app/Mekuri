@@ -313,4 +313,8 @@
     <string name="custom_source_visual_apply">Use this selector</string>
     <string name="custom_source_visual_invalid">That element is too deeply nested to build a safe selector. Try a nearby parent element or use the CSS suggestions.</string>
     <string name="custom_source_visual_accessibility">Sanitized source page. Tap an element to select it for the CSS selector field.</string>
+    <string name="custom_source_auto_detect_catalog">Auto-detect catalog</string>
+    <string name="custom_source_auto_detecting">Detecting catalog selectors…</string>
+    <string name="custom_source_auto_detect_success">Detected %1$d repeated cards and %2$d selector fields. Review them; details and chapter selectors still need their own sample pages.</string>
+    <string name="custom_source_auto_detect_none">No consistent catalog card pattern was found. Enter selectors manually or use Pick on individual fields.</string>
 </resources>
