@@ -156,6 +156,9 @@ class ForkConfigurationTest(unittest.TestCase):
         self.assertIn("download_cached_image_invalid", downloader)
         self.assertIn("download_failed_to_finalize", downloader)
         self.assertIn("if (!tmpDir.renameTo(chapterDirname))", downloader)
+        page_loader = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/reader/loader/DownloadPageLoader.kt")
+        self.assertIn("downloaded_page_unavailable", page_loader)
+        self.assertNotIn("openInputStream(page.uri ?: Uri.EMPTY)!!", page_loader)
 
     def test_bulk_favorite_remote_updates_are_bounded(self):
         screen_model = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/browse/BulkFavoriteScreenModel.kt")
