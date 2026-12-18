@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.manga.components.MangaCover
+import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.domain.ui.model.DiscoveryProvider
 import eu.kanade.presentation.track.components.TrackLogoIcon
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.data.track.Tracker
@@ -67,11 +69,14 @@ class TrackerCatalogSearchScreen(
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
         val trackerManager = remember { Injekt.get<TrackerManager>() }
+        val uiPreferences = remember { Injekt.get<UiPreferences>() }
+        val enabledProviders by uiPreferences.discoveryProviders.collectAsState()
+        val defaultProvider by uiPreferences.defaultDiscoveryProvider.collectAsState()
         var query by remember { mutableStateOf(initialQuery) }
         var results by remember { mutableStateOf<List<Pair<Tracker, List<TrackSearch>>>?>(null) }
         var isLoading by remember { mutableStateOf(false) }
 
-        LaunchedEffect(query) {
+        LaunchedEffect(query, enabledProviders, defaultProvider) {
             if (query.isBlank()) {
                 results = null
                 isLoading = false
@@ -82,13 +87,15 @@ class TrackerCatalogSearchScreen(
             results = null
             // Public catalog search is useful even before linking a tracking account.
             val supportedTrackers = listOf(
-                trackerManager.aniList,
-                trackerManager.myAnimeList,
-                trackerManager.kitsu,
-                trackerManager.shikimori,
+                DiscoveryProvider.ANILIST.id to trackerManager.aniList,
+                DiscoveryProvider.MY_ANIME_LIST.id to trackerManager.myAnimeList,
+                DiscoveryProvider.KITSU.id to trackerManager.kitsu,
+                DiscoveryProvider.SHIKIMORI.id to trackerManager.shikimori,
             )
+                .filter { (provider, _) -> provider in enabledProviders }
+                .sortedBy { (provider, _) -> if (provider == defaultProvider) 0 else 1 }
             results = coroutineScope {
-                supportedTrackers.map { tracker ->
+                supportedTrackers.map { (_, tracker) ->
                     async(Dispatchers.IO) {
                         val matches = try {
                             tracker.search(query)

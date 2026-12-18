@@ -127,6 +127,18 @@ class ForkConfigurationTest(unittest.TestCase):
         suwayomi = self.text("app/src/main/java/eu/kanade/tachiyomi/data/track/suwayomi/Suwayomi.kt")
         self.assertIn("remote_id = mangaId", suwayomi)
 
+    def test_discovery_provider_preferences_filter_and_order_catalog_search(self):
+        preferences = self.text("app/src/main/java/eu/kanade/domain/ui/UiPreferences.kt")
+        self.assertIn('getStringSet(\n        "pref_discovery_providers"', preferences)
+        self.assertIn('getString(\n        "pref_default_discovery_provider"', preferences)
+        settings = self.text("app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsBrowseScreen.kt")
+        self.assertIn("MultiSelectListPreference(\n                        preference = uiPreferences.discoveryProviders", settings)
+        self.assertIn("defaultDiscoveryProvider.set(", settings)
+        self.assertIn("if (selected.isEmpty())", settings)
+        screen = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/browse/trackersearch/TrackerCatalogSearchScreen.kt")
+        self.assertIn("provider in enabledProviders", screen)
+        self.assertIn("provider == defaultProvider", screen)
+
     def test_tracker_catalog_results_route_to_configured_manga_sources(self):
         screen = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/browse/trackersearch/TrackerCatalogSearchScreen.kt")
         self.assertIn("navigator.push(GlobalSearchScreen(match.title))", screen)

@@ -253,6 +253,13 @@
     <string name="app_icon_default">Mekuri dark</string>
     <string name="app_icon_ink">Ink</string>
     <string name="app_icon_paper">Paper</string>
+    <string name="discovery_preferences">Discovery providers</string>
+    <string name="discovery_preferences_summary">Choose which catalog providers are searched and which one appears first.</string>
+    <string name="discovery_default_provider">Default discovery provider</string>
+    <string name="discovery_provider_anilist">AniList</string>
+    <string name="discovery_provider_mal">MyAnimeList</string>
+    <string name="discovery_provider_kitsu">Kitsu</string>
+    <string name="discovery_provider_shikimori">Shikimori</string>
     <string name="custom_source_manager">Custom sources</string>
     <string name="custom_source_manager_summary">Build and manage declarative HTML sources. Site JavaScript and extension code are never executed.</string>
     <string name="custom_source_add">Add source</string>

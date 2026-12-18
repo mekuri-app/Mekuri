@@ -4,6 +4,7 @@ import androidx.compose.material3.FabPosition
 import com.materialkolor.PaletteStyle
 import eu.kanade.domain.ui.model.AppIcon
 import eu.kanade.domain.ui.model.AppTheme
+import eu.kanade.domain.ui.model.DiscoveryProvider
 import eu.kanade.domain.ui.model.TabletUiMode
 import eu.kanade.domain.ui.model.ThemeMode
 import tachiyomi.core.common.preference.Preference
@@ -25,6 +26,16 @@ class UiPreferences(
     )
 
     val appIcon: Preference<AppIcon> = preferenceStore.getEnum("pref_app_icon", AppIcon.DEFAULT)
+
+    val discoveryProviders: Preference<Set<String>> = preferenceStore.getStringSet(
+        "pref_discovery_providers",
+        DiscoveryProvider.entries.map(DiscoveryProvider::id).toSet(),
+    )
+
+    val defaultDiscoveryProvider: Preference<String> = preferenceStore.getString(
+        "pref_default_discovery_provider",
+        DiscoveryProvider.ANILIST.id,
+    )
 
     val themeDarkAmoled: Preference<Boolean> = preferenceStore.getBoolean("pref_theme_dark_amoled_key", false)
 
