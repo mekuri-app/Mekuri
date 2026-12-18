@@ -93,7 +93,7 @@ object CustomSourceAutoAnalyzer {
             val firstUrlMatch = matches.firstOrNull()
             val titleLinkScore = if (
                 titleElement != null && firstUrlMatch != null &&
-                    (firstUrlMatch == titleElement || titleElement.parents().any { it == firstUrlMatch })
+                (firstUrlMatch == titleElement || titleElement.parents().any { it == firstUrlMatch })
             ) {
                 40
             } else {
