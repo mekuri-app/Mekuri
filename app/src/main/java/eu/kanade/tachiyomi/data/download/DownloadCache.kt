@@ -17,7 +17,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -138,6 +142,15 @@ class DownloadCache(
         }
 
         storageManager.changes
+            .onEach { invalidateCache() }
+            .launchIn(scope)
+
+        combine(extensionManager.isInitialized, sourceManager.isInitialized) { extensionsReady, sourcesReady ->
+            extensionsReady && sourcesReady
+        }
+            .distinctUntilChanged()
+            .drop(1)
+            .filter { it }
             .onEach { invalidateCache() }
             .launchIn(scope)
     }
@@ -482,14 +495,16 @@ class DownloadCache(
 
                 rootDownloadsDir = updatedRootDir
             }
-
         }.also {
             it.invokeOnCompletion(onCancelling = true) { exception ->
                 _isInitializing.value = false
-                if (exception != null && exception !is CancellationException) {
-                    logcat(LogPriority.ERROR, exception) { "DownloadCache: failed to create cache" }
+                when {
+                    exception == null -> lastRenew = System.currentTimeMillis()
+                    exception !is CancellationException -> {
+                        lastRenew = 0L
+                        logcat(LogPriority.ERROR, exception) { "DownloadCache: failed to create cache" }
+                    }
                 }
-                lastRenew = System.currentTimeMillis()
                 notifyChanges()
             }
         }

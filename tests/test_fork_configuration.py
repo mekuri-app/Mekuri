@@ -187,9 +187,12 @@ class ForkConfigurationTest(unittest.TestCase):
         renewal = download_cache.split("private fun renewCache(", 1)[1].split("private fun getSources()", 1)[0]
         completion = renewal.split("invokeOnCompletion", 1)[1]
         self.assertIn("_isInitializing.value = false", completion)
+        self.assertIn("exception !is CancellationException -> {\n                        lastRenew = 0L", completion)
         self.assertNotIn("_isInitializing.emit(false)", renewal)
         self.assertNotIn("dir.name!!", renewal)
         self.assertNotIn("it.name!!", renewal)
+        self.assertIn("combine(extensionManager.isInitialized, sourceManager.isInitialized)", download_cache)
+        self.assertIn(".drop(1)\n            .filter { it }\n            .onEach { invalidateCache() }", download_cache)
 
     def test_reader_gesture_events_are_recycled_and_pan_handles_unavailable_animation(self):
         gesture = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/reader/viewer/GestureDetectorWithLongTap.kt")
