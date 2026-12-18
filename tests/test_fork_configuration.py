@@ -49,6 +49,11 @@ class ForkConfigurationTest(unittest.TestCase):
         self.assertTrue(paths[0].startswith("M58.71,79.32"))
         self.assertEqual(colors, ["#FFFFFFFF"] * 5 + ["#FF263A75"])
 
+    def test_download_worker_does_not_busy_spin(self):
+        worker = self.text("app/src/main/java/eu/kanade/tachiyomi/data/download/DownloadJob.kt")
+        self.assertIn("import kotlinx.coroutines.delay", worker)
+        self.assertIn("if (active) delay(1_000)", worker)
+
     def test_tracker_catalog_results_route_to_configured_manga_sources(self):
         screen = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/browse/trackersearch/TrackerCatalogSearchScreen.kt")
         self.assertIn("navigator.push(GlobalSearchScreen(match.title))", screen)
