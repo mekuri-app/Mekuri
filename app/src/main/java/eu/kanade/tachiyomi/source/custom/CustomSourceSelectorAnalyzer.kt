@@ -58,11 +58,20 @@ object CustomSourceSelectorAnalyzer {
             }
     }
 
-    private fun Element.sampleText(): String =
-        text().ifBlank { attr("alt").ifBlank { attr("title").ifBlank { attr("href") } } }
+    private fun Element.sampleText(): String {
+        val directText = buildList {
+            val ownText = ownText()
+            if (ownText.isNotBlank()) add(ownText)
+            children().take(6).forEach { child ->
+                val childText = child.ownText()
+                if (childText.isNotBlank()) add(childText)
+            }
+        }.joinToString(" ")
+        return directText.ifBlank { attr("alt").ifBlank { attr("title").ifBlank { attr("href") } } }
             .replace(Regex("\\s+"), " ")
             .trim()
             .take(MAX_SAMPLE_TEXT)
+    }
 }
 
 data class CustomSourceSelectorCandidate(
