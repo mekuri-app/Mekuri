@@ -78,6 +78,7 @@ class ForkConfigurationTest(unittest.TestCase):
         self.assertIn("customSources.filter { it.enabled }", manager)
         self.assertIn("val enabled: Boolean = true", config)
         self.assertIn("config.copy(enabled = enabled)", screen)
+        self.assertIn("CustomHtmlSource(config).getPopularManga(1)", screen)
         self.assertIn("decodeFromJsonElement", screen)
         self.assertIn("permissionConfirmed", screen)
         self.assertIn("enabled = errors.isEmpty() && permissionConfirmed", screen)

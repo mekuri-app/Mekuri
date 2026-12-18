@@ -291,6 +291,20 @@ class CustomSourceManagerScreen : Screen() {
                                         )
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TextButton(
+                                            enabled = config.enabled && config.validate().isEmpty(),
+                                            onClick = {
+                                                scope.launch {
+                                                    runCatching { CustomHtmlSource(config).getPopularManga(1) }
+                                                        .onSuccess { result ->
+                                                            message = "Catalog test passed: ${result.mangas.size} item(s) found."
+                                                        }
+                                                        .onFailure { error ->
+                                                            message = "Catalog test failed: ${error.message ?: "network or selector error"}"
+                                                        }
+                                                }
+                                            },
+                                        ) { Text(stringResource(KMR.strings.custom_source_test)) }
                                         TextButton(onClick = {
                                             editorIndex = index
                                             editorConfig = config

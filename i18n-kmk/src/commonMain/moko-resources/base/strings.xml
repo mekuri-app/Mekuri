@@ -290,4 +290,5 @@
     <string name="custom_source_invalid">Source definition is invalid</string>
     <string name="custom_source_empty">No custom sources yet</string>
     <string name="custom_source_enabled">Enable this source</string>
+    <string name="custom_source_test">Test catalog</string>
 </resources>
