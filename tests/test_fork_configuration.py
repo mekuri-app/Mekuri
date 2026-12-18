@@ -49,6 +49,14 @@ class ForkConfigurationTest(unittest.TestCase):
         self.assertTrue(paths[0].startswith("M58.71,79.32"))
         self.assertEqual(colors, ["#FFFFFFFF"] * 5 + ["#FF263A75"])
 
+    def test_tracker_catalog_results_route_to_configured_manga_sources(self):
+        screen = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/browse/trackersearch/TrackerCatalogSearchScreen.kt")
+        self.assertIn("navigator.push(GlobalSearchScreen(match.title))", screen)
+        self.assertIn("context.openInBrowser(match.tracking_url)", screen)
+        for provider in ("aniList", "myAnimeList", "kitsu", "shikimori"):
+            self.assertIn(f"trackerManager.{provider}", screen)
+        self.assertNotIn("loggedInTrackers()", screen)
+
     def test_launcher_aliases_offer_persistent_icon_choices(self):
         manifest = ET.parse(ROOT / "app/src/main/AndroidManifest.xml").getroot()
         ns = "{http://schemas.android.com/apk/res/android}"

@@ -14,6 +14,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
@@ -41,6 +42,7 @@ import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
+import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
 import eu.kanade.tachiyomi.util.system.openInBrowser
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -78,8 +80,13 @@ class TrackerCatalogSearchScreen(
             delay(350)
             isLoading = true
             results = null
-            val supportedTrackers = trackerManager.loggedInTrackers()
-                .filterNot { it.id == TrackerManager.MDLIST || it.id == 6L || it.id == TrackerManager.KAVITA || it.id == 9L }
+            // Public catalog search is useful even before linking a tracking account.
+            val supportedTrackers = listOf(
+                trackerManager.aniList,
+                trackerManager.myAnimeList,
+                trackerManager.kitsu,
+                trackerManager.shikimori,
+            )
             results = coroutineScope {
                 supportedTrackers.map { tracker ->
                     async(Dispatchers.IO) {
@@ -153,13 +160,12 @@ class TrackerCatalogSearchScreen(
                                 }
                             }
                             items(matches, key = { "${tracker.id}-${it.remote_id}" }) { match ->
-                                Card(
-                                    modifier = Modifier.fillMaxWidth().clickable(enabled = match.tracking_url.isNotBlank()) {
-                                        context.openInBrowser(match.tracking_url)
-                                    },
-                                ) {
+                                Card(modifier = Modifier.fillMaxWidth()) {
                                     Row(
-                                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { navigator.push(GlobalSearchScreen(match.title)) }
+                                            .padding(12.dp),
                                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
@@ -168,7 +174,10 @@ class TrackerCatalogSearchScreen(
                                             modifier = Modifier.width(76.dp),
                                             contentDescription = match.title,
                                         )
-                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
                                             Text(match.title, style = MaterialTheme.typography.titleSmall)
                                             val credits = (match.authors + match.artists).distinct().joinToString()
                                             if (credits.isNotBlank()) {
@@ -177,6 +186,15 @@ class TrackerCatalogSearchScreen(
                                             if (match.publishing_status.isNotBlank()) {
                                                 Text(match.publishing_status, style = MaterialTheme.typography.bodySmall)
                                             }
+                                        }
+                                        IconButton(
+                                            enabled = match.tracking_url.isNotBlank(),
+                                            onClick = { context.openInBrowser(match.tracking_url) },
+                                        ) {
+                                            Icon(
+                                                Icons.AutoMirrored.Outlined.OpenInNew,
+                                                contentDescription = stringResource(MR.strings.action_open_in_browser),
+                                            )
                                         }
                                     }
                                 }
