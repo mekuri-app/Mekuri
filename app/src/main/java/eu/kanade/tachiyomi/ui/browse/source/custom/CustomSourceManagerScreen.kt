@@ -667,7 +667,8 @@ private enum class SelectorTarget(val label: StringResource) {
     CHAPTER_LIST(KMR.strings.custom_source_chapter_list_selector),
     CHAPTER_TITLE(KMR.strings.custom_source_chapter_title_selector),
     CHAPTER_URL(KMR.strings.custom_source_chapter_url_selector),
-    PAGE_IMAGE(KMR.strings.custom_source_page_image_selector);
+    PAGE_IMAGE(KMR.strings.custom_source_page_image_selector),
+    ;
 
     fun apply(config: CustomSourceConfig, selector: String): CustomSourceConfig = when (this) {
         MANGA_LIST -> config.copy(mangaListSelector = selector)
