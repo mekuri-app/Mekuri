@@ -450,8 +450,8 @@ class Downloader(
             // Only rename the directory if it's downloaded
             if (downloadPreferences.saveChaptersAsCBZ.get()) {
                 archiveChapter(mangaDir, chapterDirname, tmpDir)
-            } else {
-                tmpDir.renameTo(chapterDirname)
+            } else if (!tmpDir.renameTo(chapterDirname)) {
+                throw IOException(context.stringResource(MR.strings.download_failed_to_finalize_file, chapterDirname))
             }
             cache.addChapter(chapterDirname, mangaDir, download.manga)
 
@@ -541,7 +541,9 @@ class Downloader(
                 tempFile = file
                 response.body.source().saveTo(file.openOutputStream())
                 val extension = getImageExtension(response, file)
-                file.renameTo("$filename.$extension")
+                if (!file.renameTo("$filename.$extension")) {
+                    throw IOException(context.stringResource(MR.strings.download_failed_to_finalize, filename))
+                }
                 emit(file)
             } catch (e: Exception) {
                 tempFile?.delete()
@@ -584,7 +586,9 @@ class Downloader(
             tmpFile.delete()
             throw IOException(context.stringResource(MR.strings.download_cached_image_invalid))
         }
-        tmpFile.renameTo("$filename.${extension.extension}")
+        if (!tmpFile.renameTo("$filename.${extension.extension}")) {
+            throw IOException(context.stringResource(MR.strings.download_failed_to_finalize, filename))
+        }
         cacheFile.delete()
         return tmpFile
     }
@@ -668,12 +672,19 @@ class Downloader(
 
         val zip = mangaDir.createFile("$dirname.cbz$TMP_DIR_SUFFIX")
         if (zip?.isFile != true) throw Exception("Failed to create CBZ file for downloaded chapter")
-        ZipWriter(context, zip, /* SY --> */ encrypt /* SY <-- */).use { writer ->
-            tmpDir.listFiles()?.forEach { file ->
-                writer.write(file)
+        try {
+            ZipWriter(context, zip, /* SY --> */ encrypt /* SY <-- */).use { writer ->
+                tmpDir.listFiles()?.forEach { file ->
+                    writer.write(file)
+                }
             }
+            if (!zip.renameTo("$dirname.cbz")) {
+                throw IOException(context.stringResource(MR.strings.download_failed_to_finalize, "$dirname.cbz"))
+            }
+        } catch (e: Exception) {
+            zip.delete()
+            throw e
         }
-        zip.renameTo("$dirname.cbz")
         tmpDir.delete()
     }
 

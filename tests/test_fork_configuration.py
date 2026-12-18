@@ -154,6 +154,8 @@ class ForkConfigurationTest(unittest.TestCase):
         self.assertIn("ImageUtil.findImageType { cacheFile.inputStream() }", downloader)
         self.assertIn("storage_failed_to_create_file", downloader)
         self.assertIn("download_cached_image_invalid", downloader)
+        self.assertIn("download_failed_to_finalize", downloader)
+        self.assertIn("if (!tmpDir.renameTo(chapterDirname))", downloader)
 
     def test_bulk_favorite_remote_updates_are_bounded(self):
         screen_model = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/browse/BulkFavoriteScreenModel.kt")
