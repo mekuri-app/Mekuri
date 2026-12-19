@@ -16,18 +16,30 @@ run_benchmark() {
     "-Pandroid.testInstrumentationRunnerArguments.class=$benchmark_class#startupNoCompilation" \
     --stacktrace --console=plain >"$log" 2>&1; then
     cat "$log"
-    # AndroidX writes JSON to the target app's external media directory; pull it explicitly
+    # AndroidX writes JSON under the target app's external media directory; pull it explicitly
     # because connectedBenchmarkAndroidTest does not reliably copy additional files on CI.
-    local device_results="/sdcard/Android/media/app.mekka.benchmark/app.mekka.benchmark-benchmarkData.json"
-    if ! adb pull "$device_results" "$log_dir/$label-benchmarkData.json"; then
-      local device_files
-      device_files=$(adb shell "find /sdcard/Android/media/app.mekka.benchmark -maxdepth 2 -type f -print 2>&1" || true)
-      device_files=${device_files//$'\r'/}
-      device_files=${device_files//'%'/'%25'}
-      device_files=${device_files//$'\n'/'%0A'}
-      echo "::error title=$label-benchmark-data-missing::Could not pull $device_results. Device files: $device_files"
+    local device_results
+    device_results=$(adb shell 'find /sdcard/Android/media -maxdepth 4 -type f -name "*-benchmarkData.json" -print' | tr -d '\r' || true)
+    if [[ -z $device_results ]]; then
+      local device_files benchmark_logs
+      device_files=$(adb shell 'find /sdcard/Android/media -maxdepth 4 -type f -print 2>&1' || true)
+      benchmark_logs=$(adb logcat -d -s Benchmark:D | tail -n 30 || true)
+      local diagnostic="No benchmarkData JSON found. Device files: $device_files. Benchmark log: $benchmark_logs"
+      diagnostic=${diagnostic//$'\r'/}
+      diagnostic=${diagnostic//'%'/'%25'}
+      diagnostic=${diagnostic//$'\n'/'%0A'}
+      echo "::error title=$label-benchmark-data-missing::$diagnostic"
       return 1
     fi
+    local device_file index=0
+    while IFS= read -r device_file; do
+      [[ -n $device_file ]] || continue
+      if ! adb pull "$device_file" "$log_dir/$label-device-$index-benchmarkData.json"; then
+        echo "::error title=$label-benchmark-data-pull-failed::Could not copy $device_file from the emulator"
+        return 1
+      fi
+      index=$((index + 1))
+    done <<< "$device_results"
     python3 .github/scripts/summarize_startup_benchmarks.py \
       --root "$log_dir" \
       --class-name "$benchmark_class" \
