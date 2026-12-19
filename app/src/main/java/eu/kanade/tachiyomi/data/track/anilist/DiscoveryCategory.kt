@@ -14,7 +14,8 @@ enum class DiscoveryCategory(
     LATEST("START_DATE_DESC"),
     RECENTLY_UPDATED("UPDATED_AT_DESC"),
     HIDDEN_GEMS("SCORE_DESC", minimumScore = 70, maximumPopularity = 30000),
-    GENRE("POPULARITY_DESC");
+    GENRE("POPULARITY_DESC"),
+    ;
 
     companion object {
         fun supportedAcrossProviders(): List<DiscoveryCategory> = listOf(POPULAR, TOP_RATED)
