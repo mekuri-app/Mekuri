@@ -10,6 +10,7 @@ import eu.kanade.tachiyomi.data.track.myanimelist.MyAnimeListApi
 import eu.kanade.tachiyomi.data.track.myanimelist.MyAnimeListInterceptor
 import eu.kanade.tachiyomi.data.track.shikimori.ShikimoriApi
 import eu.kanade.tachiyomi.data.track.shikimori.ShikimoriInterceptor
+import eu.kanade.tachiyomi.network.HttpException
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.mockk.mockk
@@ -131,6 +132,28 @@ class TrackerDiscoveryApiTest {
     }
 
     @Test
+    fun `all catalog APIs propagate HTTP failures for provider-level graceful handling`() = runBlocking {
+        val errorClient = responseClient("", code = 503)
+
+        shouldThrow<HttpException> {
+            AnilistApi(errorClient, mockk<AnilistInterceptor>(relaxed = true))
+                .discover(DiscoveryCategory.POPULAR)
+        }
+        shouldThrow<HttpException> {
+            MyAnimeListApi(1L, errorClient, mockk<MyAnimeListInterceptor>(relaxed = true))
+                .discover(DiscoveryCategory.POPULAR)
+        }
+        shouldThrow<HttpException> {
+            KitsuApi(errorClient, mockk<KitsuInterceptor>(relaxed = true))
+                .discover(DiscoveryCategory.POPULAR)
+        }
+        shouldThrow<HttpException> {
+            ShikimoriApi(1L, errorClient, mockk<ShikimoriInterceptor>(relaxed = true))
+                .discover(DiscoveryCategory.POPULAR)
+        }
+    }
+
+    @Test
     fun `all catalog APIs propagate transport failures for provider-level graceful handling`() = runBlocking {
         val offlineClient = OkHttpClient.Builder()
             .addInterceptor(Interceptor { throw IOException("offline") })
@@ -154,19 +177,23 @@ class TrackerDiscoveryApiTest {
         }
     }
 
-    private fun responseClient(body: String, capture: (Request) -> Unit): OkHttpClient =
+    private fun responseClient(
+        body: String,
+        capture: (Request) -> Unit = {},
+        code: Int = 200,
+    ): OkHttpClient =
         OkHttpClient.Builder()
             .addInterceptor { chain ->
                 capture(chain.request())
-                response(chain.request(), body)
+                response(chain.request(), body, code)
             }
             .build()
 
-    private fun response(request: Request, body: String): Response = Response.Builder()
+    private fun response(request: Request, body: String, code: Int): Response = Response.Builder()
         .request(request)
         .protocol(Protocol.HTTP_1_1)
-        .code(200)
-        .message("OK")
+        .code(code)
+        .message(if (code == 200) "OK" else "Server Error")
         .body(body.toResponseBody("application/json".toMediaType()))
         .build()
 
