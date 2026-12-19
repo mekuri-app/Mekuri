@@ -16,21 +16,25 @@ run_benchmark() {
     "-Pandroid.testInstrumentationRunnerArguments.class=$benchmark_class#startupNoCompilation" \
     --stacktrace --console=plain >"$log" 2>&1; then
     cat "$log"
-    while IFS= read -r metric_line; do
-      metric_line=${metric_line//$'\r'/}
-      metric_line=${metric_line//'%'/'%25'}
-      metric_line=${metric_line//$'\n'/'%0A'}
-      printf '::notice title=%s-startup-metrics::%s\n' "$label" "$metric_line"
-    done < <(grep -E 'timeToInitialDisplayMs|timeToFullDisplayMs|TimeToMainInterfaceReady|Migration.await|Extensions.load|CoverMetadata.load|Application.onCreate|frame(DurationCpu|Overrun)Ms|memory.*MaxKb' "$log" || true)
-    {
-      printf '\n## %s startup benchmark output\n\n' "$label"
-      printf '```text\n'
-      tail -n 120 "$log"
-      printf '\n```\n'
-    } >> "$GITHUB_STEP_SUMMARY"
+    python3 .github/scripts/summarize_startup_benchmarks.py \
+      --root macrobenchmark/build/outputs/connected_android_test_additional_output/benchmark \
+      --class-name "$benchmark_class" \
+      --label "$label" \
+      --json-output "$log_dir/$label-results.json" \
+      --markdown-output "$log_dir/$label-summary.md" || return $?
+    if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
+      cat "$log_dir/$label-summary.md" >> "$GITHUB_STEP_SUMMARY"
+      {
+        printf '\n<details><summary>%s raw Gradle output</summary>\n\n```text\n' "$label"
+        tail -n 80 "$log"
+        printf '\n```\n</details>\n'
+      } >> "$GITHUB_STEP_SUMMARY"
+    fi
   else
     local status=$?
-    echo "Startup benchmark $label failed (exit $status). Full Gradle output is in the benchmark artifact." >> "$GITHUB_STEP_SUMMARY"
+    if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
+      echo "Startup benchmark $label failed (exit $status). Full Gradle output is in the benchmark artifact." >> "$GITHUB_STEP_SUMMARY"
+    fi
     while IFS= read -r line; do
       printf '::error::%s\n' "${line//%/%25}"
     done < <(tail -n 80 "$log")
