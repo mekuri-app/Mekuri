@@ -40,6 +40,24 @@ jobs:
         run: |
           set -o pipefail
           ./gradlew testDebugUnitTest --stacktrace 2>&1 | tee "$RUNNER_TEMP/unit-test.log"
+      - name: Annotate unit test failures
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          for report in Path("app/build/test-results").rglob("*.xml"):
+              try:
+                  root = ET.parse(report).getroot()
+              except ET.ParseError:
+                  continue
+              for case in root.iter("testcase"):
+                  for failure in (*case.findall("failure"), *case.findall("error")):
+                      detail = " ".join((failure.get("message", ""), failure.text or "").split())
+                      detail = detail.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A").replace(":", "%3A").replace(",", "%2C")
+                      print(f"::error title=Unit test failed::{case.get('classname', '')}.{case.get('name', '')}: {detail[:3000]}")
+          PY
       - name: Upload unit test reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
