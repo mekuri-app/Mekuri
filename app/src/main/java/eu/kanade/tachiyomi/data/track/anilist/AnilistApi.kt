@@ -324,9 +324,11 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
                         ?: put("maximumPopularity", JsonNull)
                 }
             }
-            val response = authClient.newCall(
-                POST(API_URL, body = payload.toString().toRequestBody(jsonMime)),
-            ).awaitALSuccess().parseAs<ALDiscoveryResponse>()
+            val response = with(json) {
+                authClient.newCall(
+                    POST(API_URL, body = payload.toString().toRequestBody(jsonMime)),
+                ).awaitALSuccess().parseAs<ALDiscoveryResponse>()
+            }
 
             val items = response.data.page.media.mapNotNull { item ->
                 val title = item.title.userPreferred.trim()

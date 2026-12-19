@@ -368,7 +368,7 @@ class MyAnimeListApi(
 
         private const val SEARCH_FIELDS =
             "id,title,synopsis,num_chapters,mean,main_picture,status,media_type,start_date," +
-            "alternative_titles,genres,authors{first_name,last_name}"
+                "alternative_titles,genres,authors{first_name,last_name}"
 
         private const val DISCOVERY_PAGE_SIZE = 24
         private const val LIST_PAGINATION_AMOUNT = 250

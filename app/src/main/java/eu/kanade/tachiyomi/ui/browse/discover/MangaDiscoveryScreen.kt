@@ -484,7 +484,7 @@ class MangaDiscoveryScreen : Screen() {
                             items(items, key = UnifiedDiscoveryItem::stableKey) { unified ->
                                 val item = unified.item
                                 DiscoveryCard(
-                                    item = unified,
+                                    unified = unified,
                                     onFindInSources = { title, aliases, authors ->
                                         navigator.push(
                                             GlobalSearchScreen(
