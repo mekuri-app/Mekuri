@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Looper
 import android.os.SystemClock
+import android.os.Trace
 import android.view.View
 import android.view.ViewTreeObserver
 import android.widget.Toast
@@ -171,6 +172,13 @@ class MainActivity : BaseActivity() {
 
     // To be checked by splash screen. If true then splash screen will be removed.
     var ready = false
+        set(value) {
+            if (value && !field) {
+                Trace.beginSection("Mekuri.MainInterfaceReady")
+                Trace.endSection()
+            }
+            field = value
+        }
 
     private var navigator: Navigator? = null
 

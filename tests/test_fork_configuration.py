@@ -23,6 +23,12 @@ class ForkConfigurationTest(unittest.TestCase):
         root = ET.parse(ROOT / "app/src/main/res/values/strings.xml").getroot()
         self.assertEqual(root.find("string[@name='app_name']").text, "Mekuri")
 
+    def test_startup_trace_marks_main_thread_migration_wait_and_ready_state(self):
+        migrator = self.text("app/src/main/java/mihon/core/migration/Migrator.kt")
+        activity = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/main/MainActivity.kt")
+        self.assertIn('Trace.beginSection("Mekuri.Migration.await")', migrator)
+        self.assertIn('Trace.beginSection("Mekuri.MainInterfaceReady")', activity)
+
     def test_splash_starts_dark_branded_without_extending_exit_time(self):
         activity = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/main/MainActivity.kt")
         self.assertIn("val launchColor = Color.rgb(8, 9, 11)", activity)
