@@ -47,7 +47,6 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.DiscoveryProvider
 import eu.kanade.presentation.manga.components.MangaCover
-import eu.kanade.presentation.more.settings.screen.SettingsTrackingScreen
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.track.anilist.DiscoveryCategory
@@ -79,9 +78,6 @@ class MangaDiscoveryScreen : Screen() {
         val uiPreferences = remember { Injekt.get<UiPreferences>() }
         val enabledProviders by uiPreferences.discoveryProviders.collectAsState()
         val defaultProvider by uiPreferences.defaultDiscoveryProvider.collectAsState()
-        val myAnimeListLoggedIn by trackerManager.myAnimeList.isLoggedInFlow.collectAsState(
-            initial = trackerManager.myAnimeList.isLoggedIn,
-        )
         val availableProviders = DiscoveryProvider.entries.filter { it.id in enabledProviders }
         var selectedProviderId by remember(defaultProvider, enabledProviders) {
             mutableStateOf(
@@ -108,8 +104,6 @@ class MangaDiscoveryScreen : Screen() {
         var isLoading by remember { mutableStateOf(false) }
         var failed by remember { mutableStateOf(false) }
         var failedProviders by remember { mutableStateOf<Set<DiscoveryProvider>>(emptySet()) }
-        var loginRequiredProviders by remember { mutableStateOf<Set<DiscoveryProvider>>(emptySet()) }
-        var needsLogin by remember { mutableStateOf(false) }
         var retryNonce by remember { mutableIntStateOf(0) }
         val items = remember(providerItems, defaultProvider) {
             unifyDiscoveryItems(providerItems, defaultProvider)
@@ -133,7 +127,6 @@ class MangaDiscoveryScreen : Screen() {
             selectedGenre,
             retryNonce,
             page,
-            myAnimeListLoggedIn,
         ) {
             val providersToLoad = when {
                 isAllEnabledSelected -> availableProviders.sortedBy { if (it.id == defaultProvider) 0 else 1 }
@@ -147,22 +140,8 @@ class MangaDiscoveryScreen : Screen() {
                 isLoading = false
                 failed = false
                 failedProviders = emptySet()
-                loginRequiredProviders = emptySet()
-                needsLogin = false
                 return@LaunchedEffect
             }
-            if (!isAllEnabledSelected && selectedProvider == DiscoveryProvider.MY_ANIME_LIST && !myAnimeListLoggedIn) {
-                providerItems = emptyList()
-                hasNextPage = false
-                nextPageProviders = emptySet()
-                isLoading = false
-                failed = false
-                failedProviders = emptySet()
-                loginRequiredProviders = emptySet()
-                needsLogin = true
-                return@LaunchedEffect
-            }
-            needsLogin = false
             if (category == DiscoveryCategory.GENRE && selectedGenre.isBlank()) {
                 providerItems = emptyList()
                 hasNextPage = false
@@ -170,7 +149,6 @@ class MangaDiscoveryScreen : Screen() {
                 isLoading = false
                 failed = false
                 failedProviders = emptySet()
-                loginRequiredProviders = emptySet()
                 return@LaunchedEffect
             }
             val pageProviders = if (page == 1) {
@@ -186,7 +164,6 @@ class MangaDiscoveryScreen : Screen() {
             isLoading = true
             failed = false
             failedProviders = emptySet()
-            loginRequiredProviders = emptySet()
             if (page == 1) {
                 providerItems = emptyList()
                 hasNextPage = false
@@ -197,19 +174,15 @@ class MangaDiscoveryScreen : Screen() {
                 val results = coroutineScope {
                     pageProviders.map { provider ->
                         async(Dispatchers.IO) {
-                            if (provider == DiscoveryProvider.MY_ANIME_LIST && !myAnimeListLoggedIn) {
-                                ProviderDiscoveryResult(provider = provider, needsLogin = true)
-                            } else {
-                                try {
-                                    ProviderDiscoveryResult(
-                                        provider = provider,
-                                        page = trackerManager.discover(provider, category, page, genre),
-                                    )
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (_: Exception) {
-                                    ProviderDiscoveryResult(provider = provider, failed = true)
-                                }
+                            try {
+                                ProviderDiscoveryResult(
+                                    provider = provider,
+                                    page = trackerManager.discover(provider, category, page, genre),
+                                )
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                ProviderDiscoveryResult(provider = provider, failed = true)
                             }
                         }
                     }.awaitAll()
@@ -220,7 +193,6 @@ class MangaDiscoveryScreen : Screen() {
                 providerItems = ((if (page == 1) emptyList() else providerItems) + fetchedItems)
                     .distinctBy { "${it.provider.id}:${it.item.stableKey}" }
                 failedProviders = results.filter { it.failed }.map { it.provider }.toSet()
-                loginRequiredProviders = results.filter { it.needsLogin }.map { it.provider }.toSet()
                 nextPageProviders = results
                     .filter { it.page?.hasNextPage == true || it.failed }
                     .map { it.provider }
@@ -377,26 +349,6 @@ class MangaDiscoveryScreen : Screen() {
                             CircularProgressIndicator()
                         }
                     }
-                    needsLogin || (items.isEmpty() && loginRequiredProviders.isNotEmpty()) -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f)
-                                .padding(24.dp),
-                            verticalArrangement = Arrangement.Center,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Text(stringResource(KMR.strings.discover_provider_login_required))
-                            Button(onClick = { navigator.push(SettingsTrackingScreen) }) {
-                                Text(stringResource(KMR.strings.discover_connect_account))
-                            }
-                            if (failedProviders.isNotEmpty()) {
-                                TextButton(onClick = { retryNonce++ }) {
-                                    Text(stringResource(KMR.strings.discover_retry))
-                                }
-                            }
-                        }
-                    }
                     failed && items.isEmpty() -> {
                         Column(
                             modifier = Modifier
@@ -444,24 +396,6 @@ class MangaDiscoveryScreen : Screen() {
                             ),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            if (loginRequiredProviders.isNotEmpty()) {
-                                item(key = "discover-provider-login") {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Text(
-                                            stringResource(KMR.strings.discover_provider_login_required),
-                                            modifier = Modifier.weight(1f),
-                                            style = MaterialTheme.typography.bodySmall,
-                                        )
-                                        Button(onClick = { navigator.push(SettingsTrackingScreen) }) {
-                                            Text(stringResource(KMR.strings.discover_connect_account))
-                                        }
-                                    }
-                                }
-                            }
                             if (failedProviders.isNotEmpty()) {
                                 item(key = "discover-provider-failures") {
                                     Row(
@@ -637,7 +571,6 @@ private data class ProviderDiscoveryResult(
     val provider: DiscoveryProvider,
     val page: DiscoveryPage? = null,
     val failed: Boolean = false,
-    val needsLogin: Boolean = false,
 )
 
 private suspend fun TrackerManager.discover(
