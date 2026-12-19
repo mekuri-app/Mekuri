@@ -179,8 +179,8 @@ class TrackerDiscoveryApiTest {
 
     private fun responseClient(
         body: String,
-        capture: (Request) -> Unit = {},
         code: Int = 200,
+        capture: (Request) -> Unit = {},
     ): OkHttpClient =
         OkHttpClient.Builder()
             .addInterceptor { chain ->
