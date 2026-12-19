@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / ".github/scripts"))
 
-from summarize_startup_benchmarks import benchmark_results, render_summary  # noqa: E402
+from summarize_startup_benchmarks import benchmark_results, metric_notices, render_summary  # noqa: E402
 
 
 class StartupBenchmarkSummaryTest(unittest.TestCase):
@@ -74,6 +74,10 @@ class StartupBenchmarkSummaryTest(unittest.TestCase):
             self.assertIn("`Mekuri.Migration.awaitMaxMs` | 7.00 | 5.00 | 9.00", summary)
             self.assertIn("`frameDurationCpuMs` | — | — | — | 2.00 | 4.00 | 5.00 | 8.00", summary)
             self.assertEqual(len(raw["benchmarks"]), 1)
+            notices = metric_notices("cold", matches)
+            self.assertTrue(any("timeToInitialDisplayMs" in notice for notice in notices))
+            self.assertTrue(any("Mekuri.Migration.awaitMaxMs" in notice for notice in notices))
+            self.assertTrue(any("frameDurationCpuMs" in notice for notice in notices))
 
     def test_missing_results_fail_instead_of_claiming_success(self):
         with self.assertRaisesRegex(ValueError, "No Macrobenchmark JSON result"):

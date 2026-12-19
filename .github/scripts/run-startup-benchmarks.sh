@@ -17,11 +17,12 @@ run_benchmark() {
     --stacktrace --console=plain >"$log" 2>&1; then
     cat "$log"
     python3 .github/scripts/summarize_startup_benchmarks.py \
-      --root macrobenchmark/build/outputs/connected_android_test_additional_output/benchmark \
+      --root macrobenchmark/build/outputs \
       --class-name "$benchmark_class" \
       --label "$label" \
       --json-output "$log_dir/$label-results.json" \
-      --markdown-output "$log_dir/$label-summary.md" || return $?
+      --markdown-output "$log_dir/$label-summary.md" \
+      --github-annotations || return $?
     if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
       cat "$log_dir/$label-summary.md" >> "$GITHUB_STEP_SUMMARY"
       {
