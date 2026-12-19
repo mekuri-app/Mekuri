@@ -49,6 +49,7 @@ class StartupBenchmarkDiagnosticsTest(unittest.TestCase):
             )
 
         self.assertEqual(1, status)
+        self.assertIn("instrumentation failed", "\n".join(details))
         self.assertIn("Expected test reported a failure", details[-1])
 
     def test_reports_when_expected_test_was_not_discovered(self):

@@ -26,6 +26,13 @@ def inspect_reports(root: Path, expected_class: str, expected_method: str) -> tu
                 class_name = case.get("classname", suite.get("name", ""))
                 case_name = case.get("name", "")
                 details.append(f"{report}: {class_name}#{case_name}")
+                for result in case:
+                    if result.tag in {"failure", "error"}:
+                        message = result.get("message", "").strip()
+                        trace = (result.text or "").strip()
+                        details.append(
+                            f"{result.tag.upper()} {class_name}#{case_name}: {message}\n{trace[:8000]}"
+                        )
                 if class_name == expected_class and case_name == expected_method:
                     matching.append((report, case))
 
