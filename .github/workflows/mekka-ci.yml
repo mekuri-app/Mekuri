@@ -190,18 +190,18 @@ jobs:
           arch: x86_64
           target: google_apis
           script: |
-            set -uo pipefail
+            set -eu
             mkdir -p macrobenchmark/build/startup-benchmark-logs
             run_benchmark() {
-              local benchmark_class="$1"
-              local label="$2"
-              local log="macrobenchmark/build/startup-benchmark-logs/$label.log"
+              benchmark_class="$1"
+              label="$2"
+              log="macrobenchmark/build/startup-benchmark-logs/$label.log"
               if ./gradlew :macrobenchmark:connectedBenchmarkAndroidTest \
                 "-Pandroid.testInstrumentationRunnerArguments.class=$benchmark_class#startupNoCompilation" \
                 --stacktrace >"$log" 2>&1; then
                 cat "$log"
               else
-                local status=$?
+                status=$?
                 echo "Startup benchmark $label failed (exit $status). Full Gradle output is in the benchmark artifact." >> "$GITHUB_STEP_SUMMARY"
                 tail -n 80 "$log" | sed 's/%/%25/g; s/\r/%0D/g' | while IFS= read -r line; do
                   printf '::error::%s\n' "$line"

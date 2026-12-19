@@ -483,6 +483,8 @@ class ForkConfigurationTest(unittest.TestCase):
         self.assertIn("tachiyomi.macrobenchmark.WarmStartupBenchmark warm", workflow)
         self.assertIn("macrobenchmark/build/startup-benchmark-logs/**", workflow)
         self.assertIn("--stacktrace", workflow)
+        self.assertIn("set -eu", workflow)
+        self.assertNotIn("pipefail", workflow)
         self.assertIn("StartupTimingMetric()", self.text("macrobenchmark/src/main/java/tachiyomi/macrobenchmark/StartupBenchmark.kt"))
         release = self.text(".github/workflows/mekka-release.yml")
         self.assertIn('Mekka-universal-$previous.apk', release)
