@@ -188,9 +188,7 @@ class ExtensionsScreenModel(
                 .filterIsInstance<Extension.Installed>()
                 .distinctBy { it.pkgName to it.signatureHash }
                 .filter { it.hasUpdate }
-                .forEach { extension ->
-                    extensionManager.updateExtension(extension).collectToInstallUpdate(extension)
-                }
+                .forEach(::updateExtension)
         }
     }
 

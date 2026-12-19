@@ -345,7 +345,7 @@ class ForkConfigurationTest(unittest.TestCase):
         screen_model = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/browse/extension/ExtensionsScreenModel.kt")
         update_all = screen_model.split("fun updateAllExtensions()", 1)[1].split("fun installExtension", 1)[0]
         self.assertIn("distinctBy { it.pkgName to it.signatureHash }", update_all)
-        self.assertIn("extensionManager.updateExtension(extension).collectToInstallUpdate(extension)", update_all)
+        self.assertIn("forEach(::updateExtension)", update_all)
         self.assertIn("takeWhile { installStep -> !installStep.isCompleted() }", screen_model)
         refresh = screen_model.split("fun findAvailableExtensions()", 1)[1].split("fun trustExtension", 1)[0]
         self.assertIn("extensionRefreshMutex.tryLock()", refresh)
