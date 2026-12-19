@@ -14,8 +14,14 @@ run_benchmark() {
 
   if ./gradlew :macrobenchmark:connectedBenchmarkAndroidTest \
     "-Pandroid.testInstrumentationRunnerArguments.class=$benchmark_class#startupNoCompilation" \
-    --stacktrace >"$log" 2>&1; then
+    --stacktrace --console=plain >"$log" 2>&1; then
     cat "$log"
+    {
+      printf '\n## %s startup benchmark output\n\n' "$label"
+      printf '```text\n'
+      tail -n 120 "$log"
+      printf '\n```\n'
+    } >> "$GITHUB_STEP_SUMMARY"
   else
     local status=$?
     echo "Startup benchmark $label failed (exit $status). Full Gradle output is in the benchmark artifact." >> "$GITHUB_STEP_SUMMARY"
