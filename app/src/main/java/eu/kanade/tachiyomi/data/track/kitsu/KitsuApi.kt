@@ -2,9 +2,14 @@ package eu.kanade.tachiyomi.data.track.kitsu
 
 import androidx.core.net.toUri
 import eu.kanade.tachiyomi.data.database.models.Track
+import eu.kanade.tachiyomi.data.track.TrackerManager
+import eu.kanade.tachiyomi.data.track.anilist.DiscoveryCategory
+import eu.kanade.tachiyomi.data.track.anilist.DiscoveryItem
+import eu.kanade.tachiyomi.data.track.anilist.DiscoveryPage
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuAddMangaResult
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuAlgoliaSearchResult
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuCurrentUserResult
+import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuDiscoveryResponse
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuListSearchResult
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaMetadata
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuOAuth
@@ -140,6 +145,68 @@ class KitsuApi(private val client: OkHttpClient, interceptor: KitsuInterceptor) 
                         algoliaSearch(it.media.key, query)
                     }
             }
+        }
+    }
+
+    suspend fun discover(
+        category: DiscoveryCategory,
+        page: Int,
+        genre: String? = null,
+    ): DiscoveryPage {
+        val safeGenre = genre?.trim()?.takeIf { it.matches(GENRE_PATTERN) }
+        require(category != DiscoveryCategory.GENRE || !safeGenre.isNullOrBlank()) {
+            "Choose a valid Kitsu genre first."
+        }
+        val sort = when (category) {
+            DiscoveryCategory.POPULAR, DiscoveryCategory.GENRE -> "popularityRank"
+            DiscoveryCategory.TOP_RATED -> "-averageRating"
+            DiscoveryCategory.LATEST -> "-startDate"
+            DiscoveryCategory.RECENTLY_UPDATED -> "-updatedAt"
+            else -> throw IllegalArgumentException("Kitsu does not provide this discovery category.")
+        }
+        val uri = BASE_URL.toUri().buildUpon()
+            .appendPath("manga")
+            .appendQueryParameter("sort", sort)
+            .appendQueryParameter("page[limit]", DISCOVERY_PAGE_SIZE.toString())
+            .appendQueryParameter("page[offset]", ((page.coerceAtLeast(1) - 1) * DISCOVERY_PAGE_SIZE).toString())
+            .apply { safeGenre?.let { appendQueryParameter("filter[categories]", it) } }
+            .build()
+
+        return withIOContext {
+            val response = with(json) {
+                client.newCall(
+                    GET(uri.toString(), headers = headersOf("Accept", VND_API_JSON)),
+                ).awaitSuccess().parseAs<KitsuDiscoveryResponse>()
+            }
+            val items = response.data.mapNotNull { manga ->
+                val remoteId = manga.id.toLongOrNull() ?: return@mapNotNull null
+                val attributes = manga.attributes
+                if (attributes.subtype.equals("novel", ignoreCase = true)) return@mapNotNull null
+                val title = attributes.canonicalTitle?.takeIf(String::isNotBlank)
+                    ?: attributes.titles.values.firstOrNull { !it.isNullOrBlank() }
+                    ?: return@mapNotNull null
+                val track = TrackSearch.create(TrackerManager.KITSU).apply {
+                    remote_id = remoteId
+                    this.title = title
+                    cover_url = attributes.posterImage?.original ?: attributes.posterImage?.large.orEmpty()
+                    summary = attributes.synopsis?.htmlDecode().orEmpty()
+                    score = attributes.averageRating?.toDoubleOrNull() ?: -1.0
+                    total_chapters = attributes.chapterCount ?: 0L
+                    tracking_url = mangaUrl(remoteId)
+                    publishing_status = attributes.status.orEmpty()
+                    publishing_type = attributes.subtype.orEmpty()
+                    start_date = attributes.startDate.orEmpty()
+                }
+                DiscoveryItem(
+                    manga = track,
+                    alternativeTitles = (
+                        attributes.titles.values.filterNotNull() + attributes.abbreviatedTitles
+                        ).map(String::trim).filter(String::isNotBlank).distinct(),
+                    genres = emptyList(),
+                    popularity = attributes.popularityRank ?: 0,
+                )
+            }
+            DiscoveryPage(items, response.links?.next != null)
         }
     }
 
@@ -312,6 +379,9 @@ class KitsuApi(private val client: OkHttpClient, interceptor: KitsuInterceptor) 
     }
 
     companion object {
+        private const val DISCOVERY_PAGE_SIZE = 24
+        private val GENRE_PATTERN = Regex("^[\\p{L}\\p{N} '&-]{1,40}$")
+
         private const val CLIENT_ID = "dd031b32d2f56c990b1425efe6c42ad847e7fe3ab46bf1299f05ecd856bdb7dd"
         private const val CLIENT_SECRET = "54d7307928f63414defd96399fc31ba847961ceaecef3a5fd93144e960c0e151"
 

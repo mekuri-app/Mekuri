@@ -4,6 +4,9 @@ import android.net.Uri
 import androidx.core.net.toUri
 import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.tachiyomi.data.database.models.Track
+import eu.kanade.tachiyomi.data.track.anilist.DiscoveryCategory
+import eu.kanade.tachiyomi.data.track.anilist.DiscoveryItem
+import eu.kanade.tachiyomi.data.track.anilist.DiscoveryPage
 import eu.kanade.tachiyomi.data.track.model.TrackMangaMetadata
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.data.track.myanimelist.dto.MALListItem
@@ -95,6 +98,50 @@ class MyAnimeListApi(
                     .filter { !(it.node.mediaType.contains("novel")) }
                     .map { parseSearchItem(it.node) }
             }
+        }
+    }
+
+    suspend fun discover(category: DiscoveryCategory, page: Int): DiscoveryPage {
+        val rankingType = when (category) {
+            DiscoveryCategory.POPULAR -> "bypopularity"
+            DiscoveryCategory.TOP_RATED -> "all"
+            else -> throw IllegalArgumentException("MyAnimeList does not provide this discovery category.")
+        }
+        val safePage = page.coerceAtLeast(1)
+        val offset = (safePage - 1) * DISCOVERY_PAGE_SIZE
+        val url = "$BASE_API_URL/manga/ranking".toUri().buildUpon()
+            .appendQueryParameter("ranking_type", rankingType)
+            .appendQueryParameter("limit", DISCOVERY_PAGE_SIZE.toString())
+            .appendQueryParameter("offset", offset.toString())
+            .appendQueryParameter("fields", SEARCH_FIELDS)
+            .build()
+
+        return withIOContext {
+            val result = with(json) {
+                client.newCall(GET(url.toString()))
+                    .awaitSuccess()
+                    .parseAs<MALSearchResult>()
+            }
+            val items = result.data
+                .map { it.node }
+                .filterNot { it.mediaType.contains("novel", ignoreCase = true) }
+                .mapIndexed { index, manga ->
+                    val track = parseSearchItem(manga).apply {
+                        score = if (score >= 0) score * 10 else score
+                    }
+                    DiscoveryItem(
+                        manga = track,
+                        alternativeTitles = manga.alternativeTitles
+                            ?.let { listOfNotNull(it.english, it.japanese) + it.synonyms }
+                            .orEmpty()
+                            .map(String::trim)
+                            .filter(String::isNotBlank)
+                            .distinct(),
+                        genres = manga.genres.map { it.name.trim() }.filter(String::isNotBlank).distinct(),
+                        popularity = offset + index + 1,
+                    )
+                }
+            DiscoveryPage(items, result.paging.next != null)
         }
     }
 
@@ -274,7 +321,7 @@ class MyAnimeListApi(
             title = searchItem.title
             summary = searchItem.synopsis
             total_chapters = searchItem.numChapters
-            score = searchItem.mean
+            score = searchItem.mean ?: -1.0
             cover_url = (searchItem.covers?.large ?: searchItem.covers?.medium).orEmpty()
             tracking_url = "https://myanimelist.net/manga/$remote_id"
             publishing_status = searchItem.status.replace("_", " ")
@@ -320,8 +367,10 @@ class MyAnimeListApi(
         private const val BASE_API_URL = "https://api.myanimelist.net/v2"
 
         private const val SEARCH_FIELDS =
-            "id,title,synopsis,num_chapters,mean,main_picture,status,media_type,start_date,authors{first_name,last_name}"
+            "id,title,synopsis,num_chapters,mean,main_picture,status,media_type,start_date," +
+                "alternative_titles,genres,authors{first_name,last_name}"
 
+        private const val DISCOVERY_PAGE_SIZE = 24
         private const val LIST_PAGINATION_AMOUNT = 250
 
         // KMK -->

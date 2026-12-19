@@ -204,6 +204,12 @@ class Anilist(id: Long) : BaseTracker(id, "AniList"), DeletableTracker {
         return api.search(query)
     }
 
+    suspend fun discover(
+        category: DiscoveryCategory,
+        page: Int = 1,
+        genre: String? = null,
+    ): DiscoveryPage = api.discover(category, page, genre)
+
     override suspend fun refresh(track: Track): Track {
         val remoteTrack = api.getLibManga(track, getUsername().toInt())
         track.copyPersonalFrom(remoteTrack)

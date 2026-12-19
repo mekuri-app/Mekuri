@@ -24,6 +24,8 @@ import tachiyomi.presentation.core.screens.LoadingScreen
 class GlobalSearchScreen(
     val searchQuery: String = "",
     private val extensionFilter: String? = null,
+    private val searchAliases: List<String> = emptyList(),
+    private val searchAuthors: List<String> = emptyList(),
 ) : Screen() {
 
     @Composable
@@ -39,6 +41,8 @@ class GlobalSearchScreen(
             GlobalSearchScreenModel(
                 initialQuery = searchQuery,
                 initialExtensionFilter = extensionFilter,
+                initialAliases = searchAliases,
+                initialAuthors = searchAuthors,
             )
         }
         val state by screenModel.state.collectAsState()
@@ -108,7 +112,13 @@ class GlobalSearchScreen(
                 // KMK -->
                 bulkFavoriteScreenModel = bulkFavoriteScreenModel,
                 hasPinnedSources = screenModel.hasPinnedSources(),
-                onOpenTrackerSearch = { navigator.push(eu.kanade.tachiyomi.ui.browse.trackersearch.TrackerCatalogSearchScreen(state.searchQuery.orEmpty())) },
+                onOpenTrackerSearch = {
+                    navigator.push(
+                        eu.kanade.tachiyomi.ui.browse.trackersearch.TrackerCatalogSearchScreen(
+                            state.searchQuery.orEmpty(),
+                        ),
+                    )
+                },
                 // KMK <--
             )
         }

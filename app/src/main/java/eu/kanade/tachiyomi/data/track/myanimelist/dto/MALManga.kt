@@ -10,7 +10,7 @@ data class MALManga(
     val synopsis: String = "",
     @SerialName("num_chapters")
     val numChapters: Long,
-    val mean: Double = -1.0,
+    val mean: Double? = null,
     @SerialName("main_picture")
     val covers: MALMangaCovers?,
     val status: String,
@@ -18,7 +18,25 @@ data class MALManga(
     val mediaType: String,
     @SerialName("start_date")
     val startDate: String?,
+    @SerialName("alternative_titles")
+    val alternativeTitles: MALAlternativeTitles? = null,
+    val genres: List<MALGenre> = emptyList(),
     val authors: List<MALAuthorNode> = emptyList(),
+)
+
+@Serializable
+data class MALGenre(
+    val id: Int,
+    val name: String,
+)
+
+@Serializable
+data class MALAlternativeTitles(
+    val synonyms: List<String> = emptyList(),
+    @SerialName("en")
+    val english: String? = null,
+    @SerialName("ja")
+    val japanese: String? = null,
 )
 
 @Serializable
