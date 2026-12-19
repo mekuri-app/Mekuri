@@ -16,7 +16,7 @@ internal suspend fun searchTrackerCatalogs(
     query: String,
     myAnimeListLoggedIn: Boolean,
     onProviderError: (Tracker, Exception) -> Unit = { tracker, error ->
-        logcat(LogPriority.WARN, error) { "Tracker catalog search failed for ${tracker.name}" }
+        tracker.logcat(LogPriority.WARN, error) { "Tracker catalog search failed for ${tracker.name}" }
     },
 ): List<TrackerCatalogResult> = coroutineScope {
     providers.map { (provider, tracker) ->
