@@ -106,16 +106,19 @@ class TrackerDiscoveryApiTest {
     @Test
     fun `Kitsu discovery maps titles and follows the provider next link`() = runBlocking {
         var request: Request? = null
+        val interceptor = mockk<KitsuInterceptor>(relaxed = true)
         val api = KitsuApi(
             client = responseClient(KITSU_RESPONSE) { request = it },
-            interceptor = mockk<KitsuInterceptor>(relaxed = true),
+            interceptor = interceptor,
         )
 
         val page = api.discover(DiscoveryCategory.POPULAR, page = 2)
 
+        verify(exactly = 0) { interceptor.intercept(any()) }
         request?.url?.encodedPath shouldBe "/api/edge/manga"
         request?.url?.queryParameter("sort") shouldBe "popularityRank"
         request?.url?.queryParameter("page[offset]") shouldBe "24"
+        request?.header("Accept") shouldBe "application/vnd.api+json"
         page.hasNextPage shouldBe true
         page.items.single().manga.title shouldBe "Kitsu title"
         page.items.single().alternativeTitles shouldBe
@@ -125,14 +128,16 @@ class TrackerDiscoveryApiTest {
     @Test
     fun `Shikimori discovery maps aliases genres scores and pagination`() = runBlocking {
         var request: Request? = null
+        val interceptor = mockk<ShikimoriInterceptor>(relaxed = true)
         val api = ShikimoriApi(
             trackId = 4L,
             client = responseClient(SHIKIMORI_RESPONSE) { request = it },
-            interceptor = mockk<ShikimoriInterceptor>(relaxed = true),
+            interceptor = interceptor,
         )
 
         val page = api.discover(DiscoveryCategory.POPULAR, page = 2)
 
+        verify(exactly = 0) { interceptor.intercept(any()) }
         request?.url?.encodedPath shouldBe "/api/mangas"
         request?.url?.queryParameter("order") shouldBe "popularity"
         request?.url?.queryParameter("page") shouldBe "2"

@@ -10,6 +10,7 @@ import tachiyomi.core.common.util.system.logcat
 class MigrationJobFactory(
     private val migrationContext: MigrationContext,
     private val scope: CoroutineScope,
+    private val traceMigration: suspend (String, suspend () -> Boolean) -> Boolean = { _, migration -> migration() },
 ) {
 
     fun create(migrations: List<Migration>): Deferred<Boolean> = with(scope) {
@@ -21,7 +22,9 @@ class MigrationJobFactory(
                     }
                     async(start = CoroutineStart.UNDISPATCHED) {
                         val prev = acc.await()
-                        migration(migrationContext) || prev
+                        traceMigration("Mekuri.Migration.Step.${migration.version}") {
+                            migration(migrationContext) || prev
+                        }
                     }
                 } else {
                     logcat {

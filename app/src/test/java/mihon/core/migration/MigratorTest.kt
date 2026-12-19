@@ -81,6 +81,21 @@ class MigratorTest {
     }
 
     @Test
+    fun migrationTraceWrapsOnlyTheMigrationInvocation() = runBlocking {
+        val sections = mutableListOf<String>()
+        val factory = MigrationJobFactory(
+            migrationContext,
+            CoroutineScope(Dispatchers.Main + Job()),
+        ) { section, migration ->
+            sections += section
+            migration()
+        }
+
+        assertEquals(true, factory.create(listOf(Migration.of(7f) { true })).await())
+        assertEquals(listOf("Mekuri.Migration.Step.7.0"), sections)
+    }
+
+    @Test
     fun smallMigration() = runBlocking {
         val strategy = migrationStrategyFactory.create(1, 2)
         assertInstanceOf(VersionRangeMigrationStrategy::class.java, strategy)

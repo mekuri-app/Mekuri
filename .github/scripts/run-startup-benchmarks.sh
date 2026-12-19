@@ -14,16 +14,17 @@ run_benchmark() {
 
   if ./gradlew :macrobenchmark:connectedBenchmarkAndroidTest \
     "-Pandroid.testInstrumentationRunnerArguments.class=$benchmark_class#startupNoCompilation" \
+    "-Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.output.enable=true" \
     --stacktrace --console=plain >"$log" 2>&1; then
     cat "$log"
     # AndroidX writes JSON under the target app's external media directory; pull it explicitly
     # because connectedBenchmarkAndroidTest does not reliably copy additional files on CI.
     local device_results
-    device_results=$(adb shell 'find /sdcard/Android/media -maxdepth 4 -type f -name "*-benchmarkData.json" -print' | tr -d '\r' || true)
+    device_results=$(adb shell 'find /sdcard/Android/media -type f -name "*-benchmarkData.json" -print' | tr -d '\r' || true)
     if [[ -z $device_results ]]; then
       local device_files benchmark_logs
-      device_files=$(adb shell 'find /sdcard/Android/media -maxdepth 4 -type f -print 2>&1' || true)
-      benchmark_logs=$(adb logcat -d -s Benchmark:D | tail -n 30 || true)
+      device_files=$(adb shell 'find /sdcard/Android/media -type f -print 2>&1' | tail -n 80 || true)
+      benchmark_logs=$(adb logcat -d -s Benchmark:D | tail -n 80 || true)
       local diagnostic="No benchmarkData JSON found. Device files: $device_files. Benchmark log: $benchmark_logs"
       diagnostic=${diagnostic//$'\r'/}
       diagnostic=${diagnostic//'%'/'%25'}

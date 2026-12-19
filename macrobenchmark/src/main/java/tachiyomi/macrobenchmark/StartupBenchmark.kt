@@ -88,6 +88,11 @@ abstract class AbstractStartupBenchmark(private val startupMode: StartupMode) {
             TraceSectionMetric("Mekuri.TimeToMainInterfaceReady", mode = TraceSectionMetric.Mode.Max),
             TraceSectionMetric("Mekuri.Application.onCreate", mode = TraceSectionMetric.Mode.Max),
             TraceSectionMetric("Mekuri.Migration.await", mode = TraceSectionMetric.Mode.Max),
+            TraceSectionMetric(
+                "Mekuri.Migration.Step.%",
+                mode = TraceSectionMetric.Mode.Max,
+                label = "Mekuri.Migration.SlowestStep",
+            ),
             TraceSectionMetric("Mekuri.Extensions.load", mode = TraceSectionMetric.Mode.Max),
             TraceSectionMetric("Mekuri.CoverMetadata.load", mode = TraceSectionMetric.Mode.Max),
             FrameTimingMetric(),
