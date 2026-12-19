@@ -49,24 +49,7 @@ jobs:
           api-level: 34
           arch: x86_64
           target: google_apis
-          script: |
-            set -eu
-            apk_dir="$RUNNER_TEMP/r6-production-apks"
-            run_checked() {
-              label=$1
-              shift
-              log_file="$RUNNER_TEMP/$label.log"
-              if "$@" >"$log_file" 2>&1; then
-                cat "$log_file"
-              else
-                result=$?
-                details=$(tail -n 12 "$log_file" | sed -E 's#https?://[^ ]+#<URL>#g' | tr '\n' ';' | cut -c1-700)
-                echo "::error title=$label::$details"
-                exit "$result"
-              fi
-            }
-            run_checked verify-production-apks bash "$GITHUB_WORKSPACE/.github/scripts/verify-production-apks.sh" "$AUDIT_TAG" "$apk_dir"
-            run_checked install-production-apks bash "$GITHUB_WORKSPACE/.github/scripts/install-production-apks-smoke.sh" "$apk_dir" "$AUDIT_TAG" arm64-v8a armeabi-v7a x86_64 universal
+          script: bash "$GITHUB_WORKSPACE/.github/scripts/audit-production-apks-on-emulator.sh" "$RUNNER_TEMP/r6-production-apks" "$AUDIT_TAG" arm64-v8a armeabi-v7a x86_64 universal
 
   x86-32:
     name: Install and cold-launch production 32-bit x86 APK
@@ -89,21 +72,4 @@ jobs:
           api-level: 29
           arch: x86
           target: default
-          script: |
-            set -eu
-            apk_dir="$RUNNER_TEMP/r6-production-apks"
-            run_checked() {
-              label=$1
-              shift
-              log_file="$RUNNER_TEMP/$label.log"
-              if "$@" >"$log_file" 2>&1; then
-                cat "$log_file"
-              else
-                result=$?
-                details=$(tail -n 12 "$log_file" | sed -E 's#https?://[^ ]+#<URL>#g' | tr '\n' ';' | cut -c1-700)
-                echo "::error title=$label::$details"
-                exit "$result"
-              fi
-            }
-            run_checked verify-production-apks bash "$GITHUB_WORKSPACE/.github/scripts/verify-production-apks.sh" "$AUDIT_TAG" "$apk_dir"
-            run_checked install-production-apks bash "$GITHUB_WORKSPACE/.github/scripts/install-production-apks-smoke.sh" "$apk_dir" "$AUDIT_TAG" x86 universal
+          script: bash "$GITHUB_WORKSPACE/.github/scripts/audit-production-apks-on-emulator.sh" "$RUNNER_TEMP/r6-production-apks" "$AUDIT_TAG" x86 universal
