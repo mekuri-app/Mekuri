@@ -27,6 +27,7 @@ import eu.kanade.tachiyomi.util.PkceUtil
 import kotlinx.serialization.json.Json
 import okhttp3.FormBody
 import okhttp3.Headers
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
@@ -109,11 +110,11 @@ class MyAnimeListApi(
         }
         val safePage = page.coerceAtLeast(1)
         val offset = (safePage - 1) * DISCOVERY_PAGE_SIZE
-        val url = "$BASE_API_URL/manga/ranking".toUri().buildUpon()
-            .appendQueryParameter("ranking_type", rankingType)
-            .appendQueryParameter("limit", DISCOVERY_PAGE_SIZE.toString())
-            .appendQueryParameter("offset", offset.toString())
-            .appendQueryParameter("fields", SEARCH_FIELDS)
+        val url = "$BASE_API_URL/manga/ranking".toHttpUrl().newBuilder()
+            .addQueryParameter("ranking_type", rankingType)
+            .addQueryParameter("limit", DISCOVERY_PAGE_SIZE.toString())
+            .addQueryParameter("offset", offset.toString())
+            .addQueryParameter("fields", SEARCH_FIELDS)
             .build()
 
         return withIOContext {

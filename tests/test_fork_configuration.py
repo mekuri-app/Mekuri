@@ -331,6 +331,7 @@ class ForkConfigurationTest(unittest.TestCase):
         self.assertIn("parseAs<List<SMManga>>()", shikimori_api)
         mal_discover = mal_api.split("suspend fun discover", 1)[1].split("suspend fun getMangaDetails", 1)[0]
         self.assertIn('"X-MAL-CLIENT-ID", CLIENT_ID', mal_discover)
+        self.assertIn(".toHttpUrl().newBuilder()", mal_discover)
         self.assertIn("client.newCall(", mal_discover)
         self.assertNotIn("authClient.newCall", mal_discover)
         self.assertIn("DISCOVERY_PAGE_SIZE = 24", api)
