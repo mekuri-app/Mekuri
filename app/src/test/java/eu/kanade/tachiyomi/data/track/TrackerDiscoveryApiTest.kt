@@ -137,19 +137,19 @@ class TrackerDiscoveryApiTest {
 
         shouldThrow<HttpException> {
             AnilistApi(errorClient, mockk<AnilistInterceptor>(relaxed = true))
-                .discover(DiscoveryCategory.POPULAR)
+                .discover(DiscoveryCategory.POPULAR, page = 1)
         }
         shouldThrow<HttpException> {
             MyAnimeListApi(1L, errorClient, mockk<MyAnimeListInterceptor>(relaxed = true))
-                .discover(DiscoveryCategory.POPULAR)
+                .discover(DiscoveryCategory.POPULAR, page = 1)
         }
         shouldThrow<HttpException> {
             KitsuApi(errorClient, mockk<KitsuInterceptor>(relaxed = true))
-                .discover(DiscoveryCategory.POPULAR)
+                .discover(DiscoveryCategory.POPULAR, page = 1)
         }
         shouldThrow<HttpException> {
             ShikimoriApi(1L, errorClient, mockk<ShikimoriInterceptor>(relaxed = true))
-                .discover(DiscoveryCategory.POPULAR)
+                .discover(DiscoveryCategory.POPULAR, page = 1)
         }
     }
 
@@ -161,19 +161,19 @@ class TrackerDiscoveryApiTest {
 
         shouldThrow<IOException> {
             AnilistApi(offlineClient, mockk<AnilistInterceptor>(relaxed = true))
-                .discover(DiscoveryCategory.POPULAR)
+                .discover(DiscoveryCategory.POPULAR, page = 1)
         }
         shouldThrow<IOException> {
             MyAnimeListApi(1L, offlineClient, mockk<MyAnimeListInterceptor>(relaxed = true))
-                .discover(DiscoveryCategory.POPULAR)
+                .discover(DiscoveryCategory.POPULAR, page = 1)
         }
         shouldThrow<IOException> {
             KitsuApi(offlineClient, mockk<KitsuInterceptor>(relaxed = true))
-                .discover(DiscoveryCategory.POPULAR)
+                .discover(DiscoveryCategory.POPULAR, page = 1)
         }
         shouldThrow<IOException> {
             ShikimoriApi(1L, offlineClient, mockk<ShikimoriInterceptor>(relaxed = true))
-                .discover(DiscoveryCategory.POPULAR)
+                .discover(DiscoveryCategory.POPULAR, page = 1)
         }
     }
 
