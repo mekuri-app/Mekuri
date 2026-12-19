@@ -12,6 +12,8 @@ class ForkConfigurationTest(unittest.TestCase):
         return (ROOT / path).read_text(encoding="utf-8")
 
     def test_application_and_benchmark_package(self):
+        macrobenchmark = self.text("macrobenchmark/build.gradle.kts")
+        self.assertIn('testInstrumentationRunnerArguments["androidx.benchmark.enabledRules"] = "Macrobenchmark,BaselineProfile"', macrobenchmark)
         build_config = self.text("app/build.gradle.kts")
         self.assertIn('applicationId = "app.mekka"', build_config)
         self.assertIn('val mekkaReleaseNumber = providers.gradleProperty("mekkaReleaseNumber").map(String::toInt).get()', build_config)
