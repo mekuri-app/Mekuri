@@ -1,8 +1,8 @@
 package eu.kanade.tachiyomi.data.track
 
 import eu.kanade.tachiyomi.data.track.anilist.AnilistApi
-import eu.kanade.tachiyomi.data.track.anilist.DiscoveryCategory
 import eu.kanade.tachiyomi.data.track.anilist.AnilistInterceptor
+import eu.kanade.tachiyomi.data.track.anilist.DiscoveryCategory
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuApi
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuInterceptor
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
