@@ -12,7 +12,6 @@ import eu.kanade.tachiyomi.data.track.shikimori.ShikimoriApi
 import eu.kanade.tachiyomi.data.track.shikimori.ShikimoriInterceptor
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
-import io.mockk.any
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.runBlocking
