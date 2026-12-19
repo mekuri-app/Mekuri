@@ -183,6 +183,9 @@ class MainActivity : BaseActivity() {
                 }
                 Trace.beginSection("Mekuri.MainInterfaceReady")
                 Trace.endSection()
+                logcat(LogPriority.INFO) {
+                    "Mekuri.MainInterfaceReady uptimeMs=${SystemClock.elapsedRealtime()}"
+                }
             }
             field = value
         }
