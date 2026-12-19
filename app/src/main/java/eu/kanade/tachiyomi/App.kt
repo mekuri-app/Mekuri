@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.BitmapFactory
 import android.os.Build
+import android.os.Trace
 import android.webkit.WebView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.DefaultLifecycleObserver
@@ -110,6 +111,7 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
 
     @SuppressLint("LaunchActivityFromNotification")
     override fun onCreate() {
+        Trace.beginSection("Mekuri.Application.onCreate")
         super<Application>.onCreate()
         patchInjekt()
         TelemetryConfig.init(
@@ -218,7 +220,12 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         setAppCompatDelegateThemeMode(Injekt.get<UiPreferences>().themeMode.get())
 
         // KMK -->
-        MangaCoverMetadata.load()
+        Trace.beginSection("Mekuri.CoverMetadata.load")
+        try {
+            MangaCoverMetadata.load()
+        } finally {
+            Trace.endSection()
+        }
         // KMK <--
 
         // Updates widget update
@@ -234,6 +241,7 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         }
 
         initializeMigrator()
+        Trace.endSection()
     }
 
     private fun initializeMigrator() {

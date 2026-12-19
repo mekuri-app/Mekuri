@@ -171,9 +171,16 @@ class MainActivity : BaseActivity() {
     private val getIncognitoState: GetIncognitoState by injectLazy()
 
     // To be checked by splash screen. If true then splash screen will be removed.
+    private var startupTraceOpen = false
+
     var ready = false
         set(value) {
             if (value && !field) {
+                if (startupTraceOpen) {
+                    Trace.endSection()
+                    startupTraceOpen = false
+                    reportFullyDrawn()
+                }
                 Trace.beginSection("Mekuri.MainInterfaceReady")
                 Trace.endSection()
             }
@@ -223,6 +230,10 @@ class MainActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val isLaunch = savedInstanceState == null
+        if (isLaunch) {
+            Trace.beginSection("Mekuri.TimeToMainInterfaceReady")
+            startupTraceOpen = true
+        }
 
         // Prevent splash screen showing up on configuration changes
         val splashScreen = if (isLaunch) installSplashScreen() else null
@@ -237,6 +248,10 @@ class MainActivity : BaseActivity() {
 
         // Do not let the launcher create a new activity http://stackoverflow.com/questions/16283079
         if (!isTaskRoot) {
+            if (startupTraceOpen) {
+                Trace.endSection()
+                startupTraceOpen = false
+            }
             finish()
             return
         }
@@ -322,7 +337,7 @@ class MainActivity : BaseActivity() {
 
                     if (isLaunch) {
                         // Set start screen
-                        handleIntentAction(intent, navigator)
+                        if (!handleIntentAction(intent, navigator)) ready = true
 
                         // Reset Incognito Mode on relaunch
                         preferences.incognitoMode.set(false)

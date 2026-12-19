@@ -16,6 +16,12 @@ run_benchmark() {
     "-Pandroid.testInstrumentationRunnerArguments.class=$benchmark_class#startupNoCompilation" \
     --stacktrace --console=plain >"$log" 2>&1; then
     cat "$log"
+    while IFS= read -r metric_line; do
+      metric_line=${metric_line//$'\r'/}
+      metric_line=${metric_line//'%'/'%25'}
+      metric_line=${metric_line//$'\n'/'%0A'}
+      printf '::notice title=%s-startup-metrics::%s\n' "$label" "$metric_line"
+    done < <(grep -E 'timeToInitialDisplayMs|timeToFullDisplayMs|TimeToMainInterfaceReady|Migration.await|Extensions.load|CoverMetadata.load|Application.onCreate|frame(DurationCpu|Overrun)Ms|memory.*MaxKb' "$log" || true)
     {
       printf '\n## %s startup benchmark output\n\n' "$label"
       printf '```text\n'
