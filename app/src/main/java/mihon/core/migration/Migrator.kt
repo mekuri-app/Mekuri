@@ -1,5 +1,6 @@
 package mihon.core.migration
 
+import android.os.Trace
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -35,7 +36,14 @@ object Migrator {
         result = null
     }
 
-    fun awaitAndRelease(): Boolean = runBlocking {
-        await().also { release() }
+    fun awaitAndRelease(): Boolean {
+        Trace.beginSection("Mekuri.Migration.await")
+        return try {
+            runBlocking {
+                await().also { release() }
+            }
+        } finally {
+            Trace.endSection()
+        }
     }
 }
