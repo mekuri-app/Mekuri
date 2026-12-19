@@ -15,15 +15,13 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Draft production release tag to audit
+        description: Production release tag to audit
         required: true
         default: r6
         type: string
 
-# GitHub exposes draft-release metadata/assets only to tokens with write access;
-# this workflow uses that token exclusively for GET requests and never publishes.
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: r6-production-apk-audit-${{ github.event.pull_request.number || inputs.tag }}

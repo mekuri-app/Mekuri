@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Audit already-generated production APKs in a draft release. This script never signs APKs.
+# Audit already-generated production APKs in a release. This script never signs or publishes APKs.
 set -euo pipefail
 
 if [[ $# != 2 || $1 != r6 ]]; then
@@ -13,8 +13,8 @@ repo=${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is required}
 mkdir -p "$apk_dir"
 
 release_id=$(gh api "/repos/$repo/releases?per_page=100" \
-    --jq ".[] | select(.tag_name == \"$tag\" and .draft == true) | .id" | head -n 1)
-[[ -n $release_id ]] || { echo "No draft release found for $tag." >&2; exit 1; }
+    --jq ".[] | select(.tag_name == \"$tag\") | .id" | head -n 1)
+[[ -n $release_id ]] || { echo "No release found for $tag." >&2; exit 1; }
 r5_release_id=$(gh api "/repos/$repo/releases?per_page=100" \
     --jq '.[] | select(.tag_name == "r5" and .draft == false) | .id' | head -n 1)
 [[ -n $r5_release_id ]] || { echo "No published R5 baseline release found." >&2; exit 1; }
