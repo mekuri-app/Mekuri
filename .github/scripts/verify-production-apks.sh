@@ -53,24 +53,33 @@ done
 
 fingerprint() {
     local verification line
-    verification=$("$apksigner" verify --verbose --print-certs "$1")
+    if ! verification=$("$apksigner" verify --verbose --print-certs "$1" 2>&1); then
+        echo "apksigner verification failed for $(basename "$1"): $verification" >&2
+        return 1
+    fi
     while IFS= read -r line; do
         case $line in
-            *"Signer #1 certificate SHA-256 digest: "*)
-                printf '%s\n' "${line##*Signer #1 certificate SHA-256 digest: }"
-                return 0
+            *"certificate SHA-256 digest:"*)
+                local digest=${line#*certificate SHA-256 digest:}
+                digest=${digest# }
+                if [[ -n $digest ]]; then
+                    printf '%s\n' "$digest"
+                    return 0
+                fi
                 ;;
         esac
     done <<< "$verification"
+    echo "Could not find the SHA-256 signer fingerprint in apksigner output for $(basename "$1")." >&2
     return 1
 }
-r5_fingerprint=$(fingerprint "$apk_dir/Mekuri-universal-r5.apk")
-[[ -n $r5_fingerprint ]] || { echo "Could not read R5 certificate fingerprint." >&2; exit 1; }
+
+r5_fingerprint=$(fingerprint "$apk_dir/Mekuri-universal-r5.apk") || { echo "Could not read R5 certificate fingerprint." >&2; exit 1; }
+[[ -n $r5_fingerprint ]] || { echo "R5 certificate fingerprint is empty." >&2; exit 1; }
 
 for abi in arm64-v8a x86_64 universal armeabi-v7a x86; do
     apk="$apk_dir/Mekuri-$abi-$tag.apk"
     stage="verifying signature for $abi"
-    current_fingerprint=$(fingerprint "$apk")
+    current_fingerprint=$(fingerprint "$apk") || { echo "Could not read $abi certificate fingerprint." >&2; exit 1; }
     [[ -n $current_fingerprint && $current_fingerprint == "$r5_fingerprint" ]] || {
         echo "$abi certificate does not match the R5 universal baseline." >&2
         exit 1
