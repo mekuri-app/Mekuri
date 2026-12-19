@@ -665,13 +665,13 @@ class MainActivity : BaseActivity() {
     }
 
     /**
-     * Transitions the launch screen into the configured startup surface, then reveals the ready screen.
-     * On pre-Android 12 devices, system bars are transparent so the transition covers the full display.
+     * Custom legacy splash transition. Android 12+ uses the platform exit so its first-frame timing is not extended.
+     * On pre-Android 12 devices, transparent system bars let the configured background cover the display.
      */
     @Suppress("Deprecation")
     private fun setSplashScreenExitAnimation(splashScreen: SplashScreen?) {
+        if (splashScreen == null || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) return
         val root = findViewById<View>(android.R.id.content)
-        if (splashScreen == null) return
         val uiPreferences: UiPreferences = Injekt.get()
         val brandColor = when (uiPreferences.splashAppearance.get()) {
             SplashAppearance.AUTO -> if (uiPreferences.appTheme.get() == AppTheme.CUSTOM) {
@@ -689,16 +689,15 @@ class MainActivity : BaseActivity() {
             SplashAppearance.CUSTOM -> uiPreferences.splashColor.get()
         }
 
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-            window.statusBarColor = Color.TRANSPARENT
-            window.navigationBarColor = Color.TRANSPARENT
-        }
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
 
         splashScreen.setOnExitAnimationListener { splashProvider ->
             splashProvider.iconView.translationY = 0F
-            splashProvider.view.setBackgroundColor(Color.WHITE)
+            val launchColor = Color.rgb(8, 9, 11)
+            splashProvider.view.setBackgroundColor(launchColor)
 
-            val backgroundAnim = ValueAnimator.ofArgb(Color.WHITE, brandColor).apply {
+            val backgroundAnim = ValueAnimator.ofArgb(launchColor, brandColor).apply {
                 interpolator = FastOutSlowInInterpolator()
                 duration = SPLASH_BRAND_TRANSITION_DURATION
                 addUpdateListener { animator ->
@@ -837,9 +836,9 @@ class MainActivity : BaseActivity() {
 
 // Splash screen
 // KMK -->
-private const val SPLASH_EXIT_ANIM_DURATION = 600L // ms
-private const val SPLASH_BRAND_TRANSITION_DURATION = 420L // ms
-private const val SPLASH_FADE_DURATION = 180L // ms
+private const val SPLASH_EXIT_ANIM_DURATION = 200L // ms
+private const val SPLASH_BRAND_TRANSITION_DURATION = 200L // ms
+private const val SPLASH_FADE_DURATION = 150L // ms
 // KMK <--
 
 // KMK -->

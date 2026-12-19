@@ -23,21 +23,22 @@ class ForkConfigurationTest(unittest.TestCase):
         root = ET.parse(ROOT / "app/src/main/res/values/strings.xml").getroot()
         self.assertEqual(root.find("string[@name='app_name']").text, "Mekuri")
 
-    def test_splash_transition_preserves_r5_presentation(self):
+    def test_splash_starts_dark_branded_without_extending_exit_time(self):
         activity = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/main/MainActivity.kt")
-        self.assertIn("ValueAnimator.ofArgb(Color.WHITE, brandColor)", activity)
-        self.assertIn("SPLASH_EXIT_ANIM_DURATION = 600L", activity)
+        self.assertIn("val launchColor = Color.rgb(8, 9, 11)", activity)
+        self.assertIn("ValueAnimator.ofArgb(launchColor, brandColor)", activity)
+        self.assertIn("SPLASH_EXIT_ANIM_DURATION = 200L", activity)
+        self.assertIn("Build.VERSION.SDK_INT >= Build.VERSION_CODES.S", activity)
         self.assertIn("logoAnim.start()", activity)
-        self.assertIn("ic_launcher_foreground_black", self.text("app/src/main/res/drawable/ic_splash.xml"))
-        self.assertIn("@drawable/ic_komikku", self.text("app/src/main/res/drawable-night/ic_splash.xml"))
+        self.assertIn("@drawable/ic_komikku", self.text("app/src/main/res/drawable/ic_splash.xml"))
         splash_theme = self.text("app/src/main/res/values/themes.xml")
-        self.assertIn('<item name="android:windowLightStatusBar">true</item>', splash_theme)
-        self.assertIn('android:windowLightNavigationBar" tools:targetApi="o_mr1">true', splash_theme)
+        self.assertIn('<item name="android:windowLightStatusBar">false</item>', splash_theme)
+        self.assertIn('android:windowLightNavigationBar" tools:targetApi="o_mr1">false', splash_theme)
         for path in (
             "presentation-core/src/main/res/values/colors.xml",
             "presentation-core/src/main/res/values-night/colors.xml",
         ):
-            self.assertIn('<color name="splash">#FFFFFFFF</color>', self.text(path))
+            self.assertIn('<color name="splash">#FF08090B</color>', self.text(path))
 
     def test_splash_background_is_user_configurable(self):
         prefs = self.text("app/src/main/java/eu/kanade/domain/ui/UiPreferences.kt")
@@ -270,6 +271,8 @@ class ForkConfigurationTest(unittest.TestCase):
         self.assertIn("searchAuthors = authors", screen)
         self.assertIn("onFindInSources(alias, emptyList(), unified.authors + unified.artists)", screen)
         self.assertIn("TrackerCatalogSearchScreen(item.manga.title)", screen)
+        self.assertIn("failedProviders.map { providerLabel(it) }.joinToString()", screen)
+        self.assertIn('"Discovery request failed for ${provider.id}"', screen)
         self.assertIn("discover_compare_catalogs", screen)
         source_search = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/globalsearch/SearchScreenModel.kt")
         self.assertIn("fallbackSearchQueries(query)", source_search)
@@ -302,7 +305,8 @@ class ForkConfigurationTest(unittest.TestCase):
         self.assertIn("parseAs<MALSearchResult>()", mal_api)
         self.assertIn("parseAs<List<SMManga>>()", shikimori_api)
         mal_discover = mal_api.split("suspend fun discover", 1)[1].split("suspend fun getMangaDetails", 1)[0]
-        self.assertIn("client.newCall(GET(url.toString()))", mal_discover)
+        self.assertIn('"X-MAL-CLIENT-ID", CLIENT_ID', mal_discover)
+        self.assertIn("client.newCall(", mal_discover)
         self.assertNotIn("authClient.newCall", mal_discover)
         self.assertIn("DISCOVERY_PAGE_SIZE = 24", api)
         discovery_dto = self.text("app/src/main/java/eu/kanade/tachiyomi/data/track/anilist/dto/ALDiscovery.kt")
@@ -365,7 +369,8 @@ class ForkConfigurationTest(unittest.TestCase):
         self.assertIn("mutableStateOf(initialQuery.isNotBlank())", screen)
         self.assertIn("provider == defaultProvider", screen)
         self.assertIn("import tachiyomi.presentation.core.util.collectAsState", screen)
-        self.assertIn("catch (_: Exception)", screen)
+        self.assertIn("catch (e: Exception)", screen)
+        self.assertIn("Tracker catalog search failed for ${tracker.name}", screen)
         self.assertIn("TrackerCatalogResult(tracker, emptyList(), failed = true)", screen)
         self.assertIn("needsLogin = true", screen)
         self.assertIn("isLoggedInFlow.collectAsState", screen)
@@ -422,6 +427,8 @@ class ForkConfigurationTest(unittest.TestCase):
     def test_about_screen_and_in_app_icons_use_mekuri(self):
         source = self.text("app/src/main/java/eu/kanade/presentation/more/settings/screen/about/AboutScreen.kt")
         self.assertIn("https://github.com/mekuri-app/Mekuri", source)
+        self.assertIn('"Beta v${BuildConfig.VERSION_NAME.substringBefore(\'-\')}"', source)
+        self.assertNotIn('"Beta r${BuildConfig.COMMIT_COUNT}"', source)
         self.assertNotIn("https://komikku-app.github.io/privacy/", source)
         ns = "{http://schemas.android.com/apk/res/android}"
         for name in ("ic_komikku.xml", "ic_komikku_dark.xml"):
@@ -454,12 +461,15 @@ class ForkConfigurationTest(unittest.TestCase):
         self.assertIn('enableUpdater: Boolean = project.hasProperty("enable-updater")', config)
         self.assertIn('includeTelemetry: Boolean = project.hasProperty("include-telemetry")', config)
 
-    def test_only_mekka_workflow_is_active_and_has_safe_defaults(self):
+    def test_mekka_workflows_are_safe_and_r6_audit_remains_available(self):
         active = ROOT / ".github/workflows"
         self.assertEqual(
             sorted(p.name for p in active.glob("*.yml")),
-            ["mekka-ci.yml", "mekka-release.yml"],
+            ["mekka-ci.yml", "mekka-release.yml", "r6-production-apk-audit.yml"],
         )
+        r6_audit = self.text(".github/workflows/r6-production-apk-audit.yml")
+        self.assertIn("default: r6", r6_audit)
+        self.assertIn("audit-production-apks-on-emulator.sh", r6_audit)
         workflow = self.text(".github/workflows/mekka-ci.yml")
         self.assertNotIn("-Pinclude-telemetry", workflow)
         self.assertNotIn("-Penable-updater", workflow)

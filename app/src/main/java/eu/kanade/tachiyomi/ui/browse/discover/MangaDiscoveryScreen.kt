@@ -62,6 +62,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import logcat.LogPriority
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -181,7 +183,8 @@ class MangaDiscoveryScreen : Screen() {
                                 )
                             } catch (e: CancellationException) {
                                 throw e
-                            } catch (_: Exception) {
+                            } catch (e: Exception) {
+                                logcat(LogPriority.WARN, e) { "Discovery request failed for ${provider.id}" }
                                 ProviderDiscoveryResult(provider = provider, failed = true)
                             }
                         }
@@ -201,7 +204,8 @@ class MangaDiscoveryScreen : Screen() {
                 failed = fetchedItems.isEmpty() && failedProviders.isNotEmpty()
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e) { "Failed to assemble discovery results" }
                 if (page == 1) providerItems = emptyList()
                 failed = true
             } finally {
@@ -359,6 +363,13 @@ class MangaDiscoveryScreen : Screen() {
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Text(stringResource(KMR.strings.discover_load_failed))
+                            if (failedProviders.isNotEmpty()) {
+                                Text(
+                                    failedProviders.map { providerLabel(it) }.joinToString(),
+                                    color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
                             TextButton(onClick = { retryNonce++ }) {
                                 Text(stringResource(KMR.strings.discover_retry))
                             }
@@ -403,12 +414,18 @@ class MangaDiscoveryScreen : Screen() {
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
-                                        Text(
-                                            stringResource(KMR.strings.discover_provider_partial_failure),
-                                            modifier = Modifier.weight(1f),
-                                            color = MaterialTheme.colorScheme.error,
-                                            style = MaterialTheme.typography.bodySmall,
-                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                stringResource(KMR.strings.discover_provider_partial_failure),
+                                                color = MaterialTheme.colorScheme.error,
+                                                style = MaterialTheme.typography.bodySmall,
+                                            )
+                                            Text(
+                                                failedProviders.map { providerLabel(it) }.joinToString(),
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                style = MaterialTheme.typography.labelSmall,
+                                            )
+                                        }
                                         TextButton(onClick = { retryNonce++ }) {
                                             Text(stringResource(KMR.strings.discover_retry))
                                         }

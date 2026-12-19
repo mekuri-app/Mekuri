@@ -54,6 +54,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import logcat.LogPriority
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -116,7 +118,10 @@ class TrackerCatalogSearchScreen(
                                     TrackerCatalogResult(tracker, tracker.search(query), failed = false)
                                 } catch (e: CancellationException) {
                                     throw e
-                                } catch (_: Exception) {
+                                } catch (e: Exception) {
+                                    logcat(LogPriority.WARN, e) {
+                                        "Tracker catalog search failed for ${tracker.name}"
+                                    }
                                     TrackerCatalogResult(tracker, emptyList(), failed = true)
                                 }
                             }

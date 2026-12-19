@@ -87,6 +87,7 @@ class TrackerDiscoveryApiTest {
         request?.url?.encodedPath shouldBe "/v2/manga/ranking"
         request?.url?.queryParameter("ranking_type") shouldBe "all"
         request?.url?.queryParameter("offset") shouldBe "24"
+        request?.header("X-MAL-CLIENT-ID") shouldBe "2be14959235191ece14eebdc2eea0466"
         page.hasNextPage shouldBe true
         page.items.single().manga.score shouldBe -1.0
         page.items.single().alternativeTitles shouldBe listOf("English title", "日本語タイトル", "Alias")

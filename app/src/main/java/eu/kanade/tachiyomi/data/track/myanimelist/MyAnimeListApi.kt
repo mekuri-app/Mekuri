@@ -118,7 +118,14 @@ class MyAnimeListApi(
 
         return withIOContext {
             val result = with(json) {
-                client.newCall(GET(url.toString()))
+                client.newCall(
+                    GET(
+                        url.toString(),
+                        headers = Headers.Builder()
+                            .add("X-MAL-CLIENT-ID", CLIENT_ID)
+                            .build(),
+                    ),
+                )
                     .awaitSuccess()
                     .parseAs<MALSearchResult>()
             }

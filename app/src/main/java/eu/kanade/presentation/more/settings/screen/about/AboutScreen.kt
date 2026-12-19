@@ -356,7 +356,7 @@ class AboutScreen : Screen() {
                 }
 
                 isPreviewBuildType -> {
-                    "Beta r${BuildConfig.COMMIT_COUNT}".let {
+                    "Beta v${BuildConfig.VERSION_NAME.substringBefore('-')}".let {
                         if (withBuildDate) {
                             "$it (${BuildConfig.COMMIT_SHA}, ${getFormattedBuildTime()})"
                         } else {
