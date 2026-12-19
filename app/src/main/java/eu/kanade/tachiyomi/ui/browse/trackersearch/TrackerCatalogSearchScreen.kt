@@ -48,14 +48,7 @@ import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
 import eu.kanade.tachiyomi.util.system.openInBrowser
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import logcat.LogPriority
-import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -103,32 +96,7 @@ class TrackerCatalogSearchScreen(
                 )
                     .filter { (provider, _) -> provider in enabledProviders }
                     .sortedBy { (provider, _) -> if (provider == defaultProvider) 0 else 1 }
-                val searchResults = coroutineScope {
-                    supportedTrackers.map { (provider, tracker) ->
-                        async(Dispatchers.IO) {
-                            if (provider == DiscoveryProvider.MY_ANIME_LIST.id && !myAnimeListLoggedIn) {
-                                TrackerCatalogResult(
-                                    tracker = tracker,
-                                    matches = emptyList(),
-                                    failed = false,
-                                    needsLogin = true,
-                                )
-                            } else {
-                                try {
-                                    TrackerCatalogResult(tracker, tracker.search(query), failed = false)
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    logcat(LogPriority.WARN, e) {
-                                        "Tracker catalog search failed for ${tracker.name}"
-                                    }
-                                    TrackerCatalogResult(tracker, emptyList(), failed = true)
-                                }
-                            }
-                        }
-                    }.awaitAll()
-                }
-                results = searchResults
+                results = searchTrackerCatalogs(supportedTrackers, query, myAnimeListLoggedIn)
             } finally {
                 isLoading = false
             }

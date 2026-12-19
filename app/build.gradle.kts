@@ -24,7 +24,7 @@ if (Config.includeTelemetry) {
     }
 }
 
-val mekkaReleaseNumber = providers.gradleProperty("mekkaReleaseNumber").map(String::toInt)
+val mekkaReleaseNumber = providers.gradleProperty("mekkaReleaseNumber").map(String::toInt).get()
 
 android {
     namespace = "eu.kanade.tachiyomi"
@@ -36,8 +36,8 @@ android {
 
         // KMK -->
         // Preview release numbers belong to Mekuri, not to Komikku's Git history.
-        versionCode = mekkaReleaseNumber.getOrElse(1)
-        versionName = mekkaReleaseNumber.map { "0.1.$it" }.getOrElse("0.1.0")
+        versionCode = mekkaReleaseNumber
+        versionName = "0.1.$mekkaReleaseNumber"
         // KMK <--
 
         buildConfigField("String", "COMMIT_COUNT", "\"${getLatestCommitCount()}\"")

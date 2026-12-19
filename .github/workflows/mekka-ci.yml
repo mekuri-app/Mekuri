@@ -34,8 +34,10 @@ jobs:
         run: python3 -m unittest discover -s tests -v
       - name: Check formatting
         run: .github/scripts/run-gradle-check.sh spotlessCheck
-      - name: Assemble debug APK
-        run: ./gradlew assembleDebug
+      - name: Assemble debug and preview APKs
+        run: ./gradlew assembleDebug assemblePreview
+      - name: Verify R7 preview APK identity
+        run: python3 .github/scripts/verify-preview-identity.py
       - name: Run unit tests
         run: ./gradlew testDebugUnitTest
       - name: Verify SQLDelight migrations
