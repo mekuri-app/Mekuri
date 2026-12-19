@@ -23,24 +23,21 @@ class ForkConfigurationTest(unittest.TestCase):
         root = ET.parse(ROOT / "app/src/main/res/values/strings.xml").getroot()
         self.assertEqual(root.find("string[@name='app_name']").text, "Mekuri")
 
-    def test_splash_transitions_from_dark_to_selected_brand_color(self):
+    def test_splash_transition_preserves_r5_presentation(self):
         activity = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/main/MainActivity.kt")
-        splash_icon = self.text("app/src/main/res/drawable/ic_splash.xml")
-        self.assertIn("ValueAnimator.ofArgb(launchBackground, brandColor)", activity)
-        self.assertIn("val launchBackground = Color.rgb(8, 9, 11)", activity)
-        self.assertIn("uiPreferences.colorTheme.get()", activity)
-        self.assertIn("SPLASH_BRAND_TRANSITION_DURATION = 420L", activity)
-        self.assertIn("SPLASH_LOGO_REVEAL_DURATION", activity)
-        self.assertIn("ic_launcher_foreground", splash_icon)
-        self.assertNotIn("ic_komikku", self.text("app/src/main/res/drawable-night/ic_splash.xml"))
+        self.assertIn("ValueAnimator.ofArgb(Color.WHITE, brandColor)", activity)
+        self.assertIn("SPLASH_EXIT_ANIM_DURATION = 600L", activity)
+        self.assertIn("logoAnim.start()", activity)
+        self.assertIn("ic_launcher_foreground_black", self.text("app/src/main/res/drawable/ic_splash.xml"))
+        self.assertIn("@drawable/ic_komikku", self.text("app/src/main/res/drawable-night/ic_splash.xml"))
         splash_theme = self.text("app/src/main/res/values/themes.xml")
-        self.assertIn('<item name="android:windowLightStatusBar">false</item>', splash_theme)
-        self.assertIn('android:windowLightNavigationBar" tools:targetApi="o_mr1">false', splash_theme)
+        self.assertIn('<item name="android:windowLightStatusBar">true</item>', splash_theme)
+        self.assertIn('android:windowLightNavigationBar" tools:targetApi="o_mr1">true', splash_theme)
         for path in (
             "presentation-core/src/main/res/values/colors.xml",
             "presentation-core/src/main/res/values-night/colors.xml",
         ):
-            self.assertIn('<color name="splash">#FF08090B</color>', self.text(path))
+            self.assertIn('<color name="splash">#FFFFFFFF</color>', self.text(path))
 
     def test_splash_background_is_user_configurable(self):
         prefs = self.text("app/src/main/java/eu/kanade/domain/ui/UiPreferences.kt")
