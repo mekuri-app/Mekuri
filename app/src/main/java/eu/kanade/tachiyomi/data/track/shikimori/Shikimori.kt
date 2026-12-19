@@ -5,6 +5,8 @@ import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.DeletableTracker
+import eu.kanade.tachiyomi.data.track.anilist.DiscoveryCategory
+import eu.kanade.tachiyomi.data.track.anilist.DiscoveryPage
 import eu.kanade.tachiyomi.data.track.model.TrackMangaMetadata
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.data.track.shikimori.dto.SMOAuth
@@ -87,6 +89,9 @@ class Shikimori(id: Long) : BaseTracker(id, "Shikimori"), DeletableTracker {
     override suspend fun search(query: String): List<TrackSearch> {
         return api.search(query)
     }
+
+    suspend fun discover(category: DiscoveryCategory, page: Int = 1): DiscoveryPage =
+        api.discover(category, page)
 
     override suspend fun refresh(track: Track): Track {
         api.findLibManga(track, getUsername())?.let { remoteTrack ->

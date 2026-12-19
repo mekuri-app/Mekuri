@@ -65,7 +65,7 @@ Additional capabilities implemented in the current development branch include:
 - **Custom manga sources** — build declarative HTML sources with automatic suggestions, manual selector editing, a sanitized visual picker, diagnostics, and import/export. The app does not execute source-site JavaScript.
 - **Offline downloads** — manage a bounded queue with recovery, retry handling, progress, and safer file finalization.
 - **Native reader** — use the existing page/webtoon readers, reading-direction settings, page loading, and offline chapters.
-- **Tracker discovery** — search catalogs from supported, configured tracking services and route results back to their reading sources.
+- **Tracker discovery** — browse AniList, MyAnimeList, Kitsu, and Shikimori catalogs, configure provider order, and route matching results to installed manga sources using title aliases and verified author/artist credits.
 
 Features and availability may change as development continues. Refer to the source code and project changelog for the latest implementation status.
 
@@ -147,7 +147,7 @@ Do not add private credentials, signing keys, OAuth secrets, or other sensitive 
 
 ## Preview release process
 
-The **Mekuri Preview Release** workflow can be run only from `main`. After R5 changes are merged and verified, update `CHANGELOG.md` and run the workflow with a new tag such as `r5`. The tag number is used as Android's version code; the workflow validates the release notes, builds all five supported APK variants, checks the signing identity against the previous Mekuri release, and creates a **draft prerelease** for review. It will not overwrite an existing tag.
+The **Mekuri Preview Release** workflow can be run only from `main`. Merge and verify the R6 pull request, confirm that `CHANGELOG.md` contains a non-empty `r6` section, then run the workflow with tag `r6`. The tag number is used as Android's version code and patch number in the displayed version name (for example, `r6` builds as `0.1.6`); the workflow validates the release notes, builds all five supported APK variants, checks the signing identity against the previous Mekuri release, and creates a **draft prerelease** for review. It will not overwrite an existing tag.
 
 The workflow requires these GitHub Actions repository secrets, backed by Mekuri's persistent signing key: `MEKKA_KEYSTORE_BASE64`, `MEKKA_KEYSTORE_PASSWORD`, `MEKKA_KEY_ALIAS`, and `MEKKA_KEY_PASSWORD`. Keep a secure, tested backup of that keystore. CI's disposable test key is only for packaging verification and cannot sign production upgrades. Never commit the keystore or expose its credentials.
 

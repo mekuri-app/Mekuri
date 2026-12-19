@@ -16,7 +16,12 @@ data class SMManga(
     val status: String,
     val kind: String,
     @SerialName("aired_on")
-    val airedOn: String?,
+    val airedOn: String? = null,
+    val russian: String? = null,
+    val english: List<String>? = null,
+    val japanese: List<String>? = null,
+    val synonyms: List<String>? = null,
+    val genres: List<SMGenre> = emptyList(),
 ) {
     fun toTrack(trackId: Long): TrackSearch {
         return TrackSearch.create(trackId).apply {
@@ -33,6 +38,12 @@ data class SMManga(
         }
     }
 }
+
+@Serializable
+data class SMGenre(
+    val name: String = "",
+    val russian: String? = null,
+)
 
 @Serializable
 data class SUMangaCover(

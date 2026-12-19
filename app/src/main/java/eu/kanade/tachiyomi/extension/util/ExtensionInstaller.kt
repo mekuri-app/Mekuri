@@ -10,18 +10,25 @@ import eu.kanade.tachiyomi.extension.installer.Installer
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.extension.model.InstallStep
 import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.util.storage.getUriCompat
 import eu.kanade.tachiyomi.util.system.isPackageInstalled
 import eu.kanade.tachiyomi.util.system.toast
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import logcat.LogPriority
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -32,6 +39,7 @@ import tachiyomi.i18n.kmk.KMR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.File
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -45,6 +53,7 @@ internal class ExtensionInstaller(
 
     // KMK -->
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val downloadSemaphore = Semaphore(MAX_CONCURRENT_DOWNLOADS)
     private val activeJobs = ConcurrentHashMap<String, Job>()
     private val activeSteps = ConcurrentHashMap<Long, MutableStateFlow<InstallStep>>()
     // KMK <--
@@ -65,71 +74,79 @@ internal class ExtensionInstaller(
             "_${extension.signatureHash}"
         val downloadId = pkgName.toDownloadId()
         // KMK <--
-        cancelInstall(pkgName)
+        val (step, job) = synchronized(activeJobs) {
+            // Keep replacing a package's job and state atomic: simultaneous install taps must not
+            // leave two downloads running for the same package/signature.
+            cancelInstall(pkgName)
 
-        val step = MutableStateFlow(InstallStep.Pending)
-        activeSteps[downloadId] = step
+            val newStep = MutableStateFlow(InstallStep.Pending)
+            activeSteps[downloadId] = newStep
 
-        val job = scope.launch {
-            val tmpFile = File(context.cacheDir, "extension_$pkgName.apk")
-            try {
-                step.value = InstallStep.Downloading
-                val request = Request.Builder().url(url).build()
-                httpClient.newCall(request).execute()
-                    // KMK -->
-                    .use { response ->
-                        // KMK <--
-
-                        if (!response.isSuccessful) {
-                            throw Exception("Failed to download extension")
-                        }
-                        // KMK -->
-                        tmpFile.outputStream().use { output ->
-                            response.body.byteStream().use { input ->
-                                // KMK <--
-                                input.copyTo(output)
+            val newJob = scope.launch(start = CoroutineStart.LAZY) {
+                val tmpFile = File(context.cacheDir, "extension_${downloadId}_${UUID.randomUUID()}.apk")
+                var handedOffToInstaller = false
+                try {
+                    downloadSemaphore.withPermit {
+                        currentCoroutineContext().ensureActive()
+                        newStep.value = InstallStep.Downloading
+                        val request = Request.Builder().url(url).build()
+                        httpClient.newCall(request).awaitSuccess().use { response ->
+                            val body = response.body
+                                ?: throw IllegalStateException("Extension download returned an empty response")
+                            tmpFile.outputStream().buffered().use { output ->
+                                body.byteStream().buffered().use { input ->
+                                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                                    while (true) {
+                                        currentCoroutineContext().ensureActive()
+                                        val count = input.read(buffer)
+                                        if (count < 0) break
+                                        output.write(buffer, 0, count)
+                                    }
+                                }
                             }
                         }
-                    }
+                        currentCoroutineContext().ensureActive()
 
-                // KMK -->
-                if (!ExtensionLoader.isSignedLikeInstalled(context, tmpFile)) {
-                    logcat(LogPriority.ERROR) {
-                        "Downloaded ${extension.pkgName} is signed by another key than the installed extension"
+                        // KMK -->
+                        if (!ExtensionLoader.isSignedLikeInstalled(context, tmpFile)) {
+                            logcat(LogPriority.ERROR) {
+                                "Downloaded ${extension.pkgName} is signed by another key than the installed extension"
+                            }
+                            withUIContext {
+                                context.toast(
+                                    context.stringResource(KMR.strings.ext_update_signature_mismatch, extension.name),
+                                    Toast.LENGTH_LONG,
+                                )
+                            }
+                            newStep.value = InstallStep.Error
+                        } else {
+                            // KMK <--
+                            currentCoroutineContext().ensureActive()
+                            newStep.value = InstallStep.Installing
+                            installApk(downloadId, tmpFile)
+                            handedOffToInstaller = true
+                            // KMK -->
+                        }
                     }
-                    withUIContext {
-                        context.toast(
-                            context.stringResource(KMR.strings.ext_update_signature_mismatch, extension.name),
-                            Toast.LENGTH_LONG,
-                        )
-                    }
-                    step.value = InstallStep.Error
-                    tmpFile.delete()
-                    return@launch
-                }
-                // KMK <--
-
-                step.value = InstallStep.Installing
-                installApk(downloadId, tmpFile)
-            } catch (e: Exception) {
-                if (e is InterruptedException) {
-                    // Canceled
-                } else {
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
                     logcat(LogPriority.ERROR, e)
-                    step.value = InstallStep.Error
+                    newStep.value = InstallStep.Error
+                } finally {
+                    if (!handedOffToInstaller) tmpFile.delete()
                 }
-                // KMK -->
-                tmpFile.delete()
-                // KMK <--
             }
-        }
 
-        activeJobs[pkgName] = job
+            activeJobs[pkgName] = newJob
+            newJob.start()
+            newStep to newJob
+        }
 
         return step.asStateFlow()
             .onCompletion {
-                activeJobs.remove(pkgName)
-                activeSteps.remove(downloadId)
+                activeJobs.remove(pkgName, job)
+                activeSteps.remove(downloadId, step)
                 job.cancel()
             }
     }
@@ -179,8 +196,12 @@ internal class ExtensionInstaller(
      * Cancels extension install and remove from download manager and installer.
      */
     fun cancelInstall(pkgName: String) {
-        activeJobs.remove(pkgName)?.cancel()
-        Installer.cancelInstallQueue(context, /* KMK --> */ pkgName.toDownloadId() /* KMK <-- */)
+        synchronized(activeJobs) {
+            val downloadId = pkgName.toDownloadId()
+            activeJobs.remove(pkgName)?.cancel()
+            activeSteps[downloadId]?.value = InstallStep.Idle
+            Installer.cancelInstallQueue(context, /* KMK --> */ downloadId /* KMK <-- */)
+        }
     }
 
     /**
@@ -211,6 +232,7 @@ internal class ExtensionInstaller(
     }
 
     companion object {
+        private const val MAX_CONCURRENT_DOWNLOADS = 2
         const val APK_MIME = "application/vnd.android.package-archive"
         const val EXTRA_DOWNLOAD_ID = "ExtensionInstaller.extra.DOWNLOAD_ID"
 

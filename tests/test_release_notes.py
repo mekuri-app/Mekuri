@@ -26,15 +26,21 @@ class ReleaseNotesTest(unittest.TestCase):
             with self.subTest(tag=tag), self.assertRaises(ValueError):
                 release_notes.notes(tag)
 
-    def test_r5_release_notes_include_major_feature_areas(self):
-        with patch.object(release_notes, "git", return_value="r1\nr2\nr3\nr4"):
+    def test_r6_release_notes_include_major_feature_areas(self):
+        with patch.object(release_notes, "git", return_value="r1\nr2\nr3\nr4\nr5"):
             with patch.object(release_notes.subprocess, "run") as run:
                 run.return_value.returncode = 0
-                notes = release_notes.notes("r5")
-        self.assertIn("custom HTML source manager", notes)
-        self.assertIn("offline downloads", notes)
-        self.assertIn("archive reading", notes)
-        self.assertIn("compare/r4...r5", notes)
+                notes = release_notes.notes("r6")
+        self.assertIn("AniList, MyAnimeList, Kitsu, and Shikimori", notes)
+        self.assertIn("exact normalized credit matches", notes)
+        self.assertIn("cancellable buffered I/O", notes)
+        self.assertIn("compare/r5...r6", notes)
+
+    def test_readme_release_process_targets_r6(self):
+        readme = (SCRIPT.parents[2] / "README.md").read_text(encoding="utf-8")
+        self.assertIn("run the workflow with tag `r6`", readme)
+        self.assertIn("`r6` builds as `0.1.6`", readme)
+        self.assertNotIn("After R5 changes are merged", readme)
 
     def test_missing_release_section_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "section"):

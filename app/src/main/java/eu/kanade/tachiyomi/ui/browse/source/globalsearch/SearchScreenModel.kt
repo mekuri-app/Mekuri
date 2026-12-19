@@ -139,6 +139,12 @@ abstract class SearchScreenModel(
         }
     }
 
+    /** Optional title aliases tried only when the primary search returns no results. */
+    protected open fun fallbackSearchQueries(query: String): List<String> = emptyList()
+
+    /** One author/artist query may be tried after title queries, but only verified credit matches are shown. */
+    protected open fun fallbackAuthorSearchQueries(query: String): List<String> = emptyList()
+
     open fun getEnabledSources(): List<Source> {
         return sourceManager.getVisibleSources()
             // KMK -->
@@ -250,12 +256,41 @@ abstract class SearchScreenModel(
                     }
 
                     try {
-                        val page = withContext(coroutineDispatcher) {
-                            source.getSearchManga(1, query.sanitize(), source.getFilterList())
+                        val queries = (listOf(query) + fallbackSearchQueries(query))
+                            .asSequence()
+                            .map(String::trim)
+                            .filter(String::isNotBlank)
+                            .distinct()
+                            .take(MAX_SEARCH_QUERIES_PER_SOURCE)
+                            .toList()
+                        val matches = mutableListOf<Manga>()
+                        for (searchQuery in queries) {
+                            val page = withContext(coroutineDispatcher) {
+                                source.getSearchManga(1, searchQuery.sanitize(), source.getFilterList())
+                            }
+                            matches += page.mangas.map { it.toDomainManga(source.id) }
+                            if (matches.isNotEmpty()) break
                         }
 
-                        val titles = page.mangas
-                            .map { it.toDomainManga(source.id) }
+                        if (matches.isEmpty()) {
+                            fallbackAuthorSearchQueries(query)
+                                .asSequence()
+                                .map(String::trim)
+                                .filter(String::isNotBlank)
+                                .distinct()
+                                .take(MAX_AUTHOR_SEARCH_QUERIES_PER_SOURCE)
+                                .forEach { authorQuery ->
+                                    val page = withContext(coroutineDispatcher) {
+                                        source.getSearchManga(1, authorQuery.sanitize(), source.getFilterList())
+                                    }
+                                    val authorMatches = page.mangas.filter { manga ->
+                                        matchesAuthorSearchQuery(manga.author, manga.artist, authorQuery)
+                                    }
+                                    matches += authorMatches.map { it.toDomainManga(source.id) }
+                                }
+                        }
+
+                        val titles = matches
                             .distinctBy { it.url }
                             .let { networkToLocalManga(it) }
 
@@ -385,6 +420,8 @@ abstract class SearchScreenModel(
 
     // KMK -->
     internal companion object {
+        const val MAX_SEARCH_QUERIES_PER_SOURCE = 4
+        const val MAX_AUTHOR_SEARCH_QUERIES_PER_SOURCE = 1
         val RESULTS_BATCH_INTERVAL = 200.milliseconds
     }
     // KMK <--

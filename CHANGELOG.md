@@ -5,6 +5,22 @@ upstream history, see [Komikku's changelog](.github/UPSTREAM_CHANGELOG.md).
 
 ## [Unreleased]
 
+## [r6] - 2026-12-16
+
+### New
+- Add manga catalog discovery across AniList, MyAnimeList, Kitsu, and Shikimori, with provider controls, category feeds, and cross-provider result grouping.
+- Add tracker-catalog search that can route a selected title directly into installed manga sources.
+
+### Improve
+- Match catalog titles to sources using alternate titles and bounded author/artist fallbacks, retaining only exact normalized credit matches.
+- Download and update extension APKs with bounded concurrency, cancellable buffered I/O, unique temporary files, and reliable install-state cleanup.
+- Refine the configurable launch transition with a staged logo reveal and a timed activity handoff.
+- Show provider login requirements and per-provider search failures with retry paths instead of hiding unsuccessful catalog searches.
+- Extend release installation smoke checks to ARM64, x86_64, and 32-bit x86 devices; derive the displayed patch version from the Mekuri release number.
+
+### Fix
+- Accept sparse tracker-catalog responses, including missing Shikimori aired dates and unscored MyAnimeList titles, without dropping otherwise valid results.
+
 ## [r5] - 2026-12-16
 
 ### New

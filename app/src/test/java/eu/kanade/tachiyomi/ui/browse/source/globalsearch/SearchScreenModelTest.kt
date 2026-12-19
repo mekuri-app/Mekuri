@@ -37,6 +37,7 @@ import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration
@@ -234,6 +235,81 @@ class SearchScreenModelTest {
     }
 
     @Test
+    fun `fallback title searches run only after the primary query misses`() = runBlocking<Unit> {
+        val source = FakeSource(
+            id = 9_999L,
+            name = "Alias source",
+            lang = "en",
+            fails = false,
+            throwsError = false,
+            paths = listOf("/manga/alias"),
+            pinned = true,
+            successfulQueries = setOf("Alias Title"),
+        ) { }
+        val model = TestSearchScreenModel(
+            sources = listOf(source),
+            fallbackQueries = listOf("Alias Title", "Alias Title", "Other Alias"),
+        )
+
+        model.updateSearchQuery("Canonical Title")
+        model.search()
+        val items = withTimeout(10.seconds) {
+            model.state.first { it.progress == 1 }.items
+        }
+
+        items.getValue(source)
+            .shouldBeInstanceOf<SearchItemResult.Success>()
+            .result
+            .map { it.url } shouldBe listOf("/manga/alias?q=Alias Title")
+        source.requestedQueries shouldBe listOf("Canonical Title", "Alias Title")
+    }
+
+    @Test
+    fun `author fallbacks only surface exact author or artist matches`() = runBlocking<Unit> {
+        val matchingSource = FakeSource(
+            id = 9_997L,
+            name = "Matching author source",
+            lang = "en",
+            fails = false,
+            throwsError = false,
+            paths = listOf("/manga/by-author"),
+            pinned = true,
+            successfulQueries = setOf("Jane Doe"),
+            authorName = "Jane Doe",
+        ) { }
+        val unrelatedSource = FakeSource(
+            id = 9_998L,
+            name = "Unrelated author source",
+            lang = "en",
+            fails = false,
+            throwsError = false,
+            paths = listOf("/manga/by-someone-else"),
+            pinned = false,
+            successfulQueries = setOf("Jane Doe"),
+            authorName = "Jane Does",
+        ) { }
+        val model = TestSearchScreenModel(
+            sources = listOf(matchingSource, unrelatedSource),
+            fallbackAuthorQueries = listOf("Jane Doe", "Ignored second author"),
+        )
+
+        model.updateSearchQuery("Unknown title")
+        model.search()
+        val items = withTimeout(10.seconds) {
+            model.state.first { it.progress == 2 }.items
+        }
+
+        items.getValue(matchingSource)
+            .shouldBeInstanceOf<SearchItemResult.Success>()
+            .result.map { it.url } shouldBe listOf("/manga/by-author?q=Jane Doe")
+        items.getValue(unrelatedSource)
+            .shouldBeInstanceOf<SearchItemResult.Success>()
+            .result shouldBe emptyList()
+        matchingSource.requestedQueries shouldBe listOf("Unknown title", "Jane Doe")
+        unrelatedSource.requestedQueries shouldBe listOf("Unknown title", "Jane Doe")
+    }
+
+    @Test
     fun `disabled sources are left out, and a pinned source counts only while it is enabled`() {
         val sources = createSources { _, _ -> }
         val pinned = sources.filter { it.pinned }
@@ -288,6 +364,8 @@ class SearchScreenModelTest {
         preferences: SourcePreferences = sourcePreferences(
             pinnedIds = sources.filter { it.pinned }.map { "${it.id}" }.toSet(),
         ),
+        private val fallbackQueries: List<String> = emptyList(),
+        private val fallbackAuthorQueries: List<String> = emptyList(),
     ) : SearchScreenModel(
         sourcePreferences = preferences,
         sourceManager = mockk { every { getVisibleSources() } returns sources },
@@ -309,6 +387,10 @@ class SearchScreenModelTest {
             beforeSort(map)
             super.sortComparator(map)
         }
+
+        override fun fallbackSearchQueries(query: String): List<String> = fallbackQueries
+
+        override fun fallbackAuthorSearchQueries(query: String): List<String> = fallbackAuthorQueries
     }
 
     private class FakeSource(
@@ -319,8 +401,12 @@ class SearchScreenModelTest {
         val throwsError: Boolean,
         val paths: List<String>,
         val pinned: Boolean,
+        private val successfulQueries: Set<String>? = null,
+        private val authorName: String? = null,
         private val beforeResult: suspend (query: String) -> Unit,
     ) : Source {
+        val requestedQueries = CopyOnWriteArrayList<String>()
+
         override val supportsLatest = false
 
         fun urlsFor(query: String) = paths.map { "$it?q=$query" }
@@ -328,9 +414,19 @@ class SearchScreenModelTest {
         fun errorFor(query: String) = "$name failed for $query"
 
         override suspend fun getSearchManga(page: Int, query: String, filters: FilterList): MangasPage {
+            requestedQueries.add(query)
             beforeResult(query)
             if (fails) throw if (throwsError) NotImplementedError(errorFor(query)) else IOException(errorFor(query))
-            return MangasPage(urlsFor(query).map { url -> SManga.create().also { it.url = url } }, hasNextPage = false)
+            val matches = paths.takeIf { successfulQueries == null || query in successfulQueries }.orEmpty()
+            return MangasPage(
+                matches.map { "$it?q=$query" }.map { url ->
+                    SManga.create().also {
+                        it.url = url
+                        it.author = authorName
+                    }
+                },
+                hasNextPage = false,
+            )
         }
 
         override suspend fun getPopularManga(page: Int): MangasPage = throw UnsupportedOperationException()

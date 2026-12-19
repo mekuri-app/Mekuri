@@ -3,8 +3,10 @@ package eu.kanade.tachiyomi.data.track.anilist
 import android.net.Uri
 import androidx.core.net.toUri
 import eu.kanade.tachiyomi.data.database.models.Track
+import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALAddMangaResult
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALCurrentUserResult
+import eu.kanade.tachiyomi.data.track.anilist.dto.ALDiscoveryResponse
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALError
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALIdSearchResult
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALMangaMetadata
@@ -22,6 +24,8 @@ import eu.kanade.tachiyomi.util.lang.htmlDecode
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
@@ -257,6 +261,112 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
             }
         }
     }
+
+    suspend fun discover(
+        category: DiscoveryCategory,
+        page: Int,
+        genre: String? = null,
+    ): DiscoveryPage {
+        val safeGenre = genre?.trim()?.takeIf { it.matches(GENRE_NAME_PATTERN) }
+        require(category != DiscoveryCategory.GENRE || !safeGenre.isNullOrBlank()) {
+            "Choose a valid manga genre first."
+        }
+
+        return withIOContext {
+            val query = $$"""
+            |query DiscoverManga(
+                |$page: Int!, $perPage: Int!, $sort: MediaSort!, $genres: [String!],
+                |$minimumScore: Int, $maximumPopularity: Int
+            |) {
+                |Page(page: $page, perPage: $perPage) {
+                    |pageInfo { hasNextPage }
+                    |media(
+                        |type: MANGA,
+                        |sort: [$sort],
+                        |genre_in: $genres,
+                        |format_not_in: [NOVEL],
+                        |isAdult: false,
+                        |averageScore_greater: $minimumScore,
+                        |popularity_lesser: $maximumPopularity
+                    |) {
+                        |id
+                        |title { userPreferred romaji english native }
+                        |synonyms
+                        |coverImage { large extraLarge }
+                        |description
+                        |format
+                        |status
+                        |startDate { year month day }
+                        |chapters
+                        |averageScore
+                        |popularity
+                        |genres
+                        |staff {
+                            |edges {
+                                |role
+                                |node { name { userPreferred full native } }
+                            |}
+                        |}
+                    |}
+                |}
+            |}
+            """.trimMargin()
+            val payload = buildJsonObject {
+                put("query", query)
+                putJsonObject("variables") {
+                    put("page", page.coerceAtLeast(1))
+                    put("perPage", DISCOVERY_PAGE_SIZE)
+                    put("sort", category.anilistSort)
+                    put("genres", safeGenre?.let { buildJsonArray { add(it) } } ?: JsonNull)
+                    category.minimumScore?.let { put("minimumScore", it) }
+                        ?: put("minimumScore", JsonNull)
+                    category.maximumPopularity?.let { put("maximumPopularity", it) }
+                        ?: put("maximumPopularity", JsonNull)
+                }
+            }
+            val response = authClient.newCall(
+                POST(API_URL, body = payload.toString().toRequestBody(jsonMime)),
+            ).awaitALSuccess().parseAs<ALDiscoveryResponse>()
+
+            val items = response.data.page.media.mapNotNull { item ->
+                val title = item.title.userPreferred.trim()
+                if (title.isBlank()) return@mapNotNull null
+                val track = TrackSearch.create(TrackerManager.ANILIST).apply {
+                    remote_id = item.id
+                    this.title = title
+                    cover_url = item.coverImage.extraLarge ?: item.coverImage.large.orEmpty()
+                    summary = item.description?.htmlDecode().orEmpty()
+                    score = item.averageScore?.toDouble() ?: -1.0
+                    total_chapters = item.chapters ?: 0L
+                    tracking_url = mangaUrl(item.id)
+                    publishing_status = item.status.orEmpty()
+                    publishing_type = item.format.orEmpty().replace('_', '-')
+                    start_date = item.startDate?.asDateString().orEmpty()
+                    item.staff.edges.forEach { edge ->
+                        val name = edge.node.name()
+                        if (name.isNullOrBlank()) return@forEach
+                        if ("Story" in edge.role) authors = authors + name
+                        if ("Art" in edge.role) artists = artists + name
+                    }
+                }
+                DiscoveryItem(
+                    manga = track,
+                    alternativeTitles = listOfNotNull(
+                        item.title.romaji,
+                        item.title.english,
+                        item.title.native,
+                    ).plus(item.synonyms).map(String::trim).filter(String::isNotBlank).distinct(),
+                    genres = item.genres.distinct(),
+                    popularity = item.popularity ?: 0,
+                )
+            }
+            DiscoveryPage(items, response.data.page.pageInfo.hasNextPage)
+        }
+    }
+
+    private fun eu.kanade.tachiyomi.data.track.anilist.dto.ALFuzzyDate.asDateString(): String =
+        listOfNotNull(year?.toString(), month?.toString()?.padStart(2, '0'), day?.toString()?.padStart(2, '0'))
+            .joinToString("-")
 
     suspend fun findLibManga(track: Track, userid: Int): Track? {
         return withIOContext {
@@ -524,6 +634,9 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
     }
 
     companion object {
+        const val DISCOVERY_PAGE_SIZE = 24
+        private val GENRE_NAME_PATTERN = Regex("^[\\p{L}\\p{N} '&-]{1,40}$")
+
         // Registered under KMK's MAL account
         private const val CLIENT_ID = "16801"
         private const val API_URL = "https://graphql.anilist.co/"

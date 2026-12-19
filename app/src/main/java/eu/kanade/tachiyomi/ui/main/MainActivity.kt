@@ -695,10 +695,28 @@ class MainActivity : BaseActivity() {
         }
 
         splashScreen.setOnExitAnimationListener { splashProvider ->
+            val launchBackground = Color.rgb(8, 9, 11)
             splashProvider.iconView.translationY = 0F
-            splashProvider.view.setBackgroundColor(Color.WHITE)
+            splashProvider.iconView.alpha = 0F
+            splashProvider.iconView.scaleX = 0.88F
+            splashProvider.iconView.scaleY = 0.88F
+            splashProvider.view.setBackgroundColor(launchBackground)
+            root.alpha = 0F
 
-            val backgroundAnim = ValueAnimator.ofArgb(Color.WHITE, brandColor).apply {
+            val logoReveal = ValueAnimator.ofFloat(0F, 1F).apply {
+                interpolator = FastOutSlowInInterpolator()
+                duration = SPLASH_LOGO_REVEAL_DURATION
+                addUpdateListener { animator ->
+                    val progress = animator.animatedValue as Float
+                    splashProvider.iconView.alpha = progress
+                    val scale = 0.88F + (0.12F * progress)
+                    splashProvider.iconView.scaleX = scale
+                    splashProvider.iconView.scaleY = scale
+                }
+            }
+
+            val backgroundAnim = ValueAnimator.ofArgb(launchBackground, brandColor).apply {
+                startDelay = SPLASH_LOGO_REVEAL_DURATION / 2
                 interpolator = FastOutSlowInInterpolator()
                 duration = SPLASH_BRAND_TRANSITION_DURATION
                 addUpdateListener { animator ->
@@ -706,26 +724,19 @@ class MainActivity : BaseActivity() {
                 }
             }
 
-            val logoAnim = ValueAnimator.ofFloat(0.94F, 1F).apply {
-                interpolator = FastOutSlowInInterpolator()
-                duration = SPLASH_BRAND_TRANSITION_DURATION
-                addUpdateListener { animator ->
-                    val scale = animator.animatedValue as Float
-                    splashProvider.iconView.scaleX = scale
-                    splashProvider.iconView.scaleY = scale
-                }
-            }
-
-            val activityAnim = ValueAnimator.ofFloat(1F, 0F).apply {
+            val activityAnim = ValueAnimator.ofFloat(0F, 1F).apply {
+                startDelay = SPLASH_ACTIVITY_REVEAL_DELAY
                 interpolator = LinearOutSlowInInterpolator()
-                duration = SPLASH_EXIT_ANIM_DURATION
+                duration = SPLASH_ACTIVITY_REVEAL_DURATION
                 addUpdateListener { animator ->
-                    root.translationY = (animator.animatedValue as Float) * 16.dpToPx
+                    root.alpha = animator.animatedValue as Float
+                    root.translationY = (1F - (animator.animatedValue as Float)) * 12.dpToPx
                 }
+                doOnEnd { root.alpha = 1F }
             }
 
             val splashAnim = ValueAnimator.ofFloat(1F, 0F).apply {
-                startDelay = SPLASH_BRAND_TRANSITION_DURATION - SPLASH_FADE_DURATION
+                startDelay = SPLASH_BRAND_TRANSITION_DELAY
                 interpolator = FastOutSlowInInterpolator()
                 duration = SPLASH_FADE_DURATION
                 addUpdateListener { animator ->
@@ -734,8 +745,8 @@ class MainActivity : BaseActivity() {
                 doOnEnd { splashProvider.remove() }
             }
 
+            logoReveal.start()
             backgroundAnim.start()
-            logoAnim.start()
             activityAnim.start()
             splashAnim.start()
         }
@@ -837,8 +848,11 @@ class MainActivity : BaseActivity() {
 
 // Splash screen
 // KMK -->
-private const val SPLASH_EXIT_ANIM_DURATION = 600L // ms
+private const val SPLASH_LOGO_REVEAL_DURATION = 300L // ms
 private const val SPLASH_BRAND_TRANSITION_DURATION = 420L // ms
+private const val SPLASH_ACTIVITY_REVEAL_DELAY = 430L // ms
+private const val SPLASH_ACTIVITY_REVEAL_DURATION = 220L // ms
+private const val SPLASH_BRAND_TRANSITION_DELAY = 520L // ms
 private const val SPLASH_FADE_DURATION = 180L // ms
 // KMK <--
 

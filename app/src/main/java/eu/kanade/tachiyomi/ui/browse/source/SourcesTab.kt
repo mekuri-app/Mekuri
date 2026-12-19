@@ -20,6 +20,7 @@ import eu.kanade.presentation.browse.SourceOptionsDialog
 import eu.kanade.presentation.browse.SourcesScreen
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.TabContent
+import eu.kanade.tachiyomi.ui.browse.discover.MangaDiscoveryScreen
 import eu.kanade.tachiyomi.ui.browse.extension.details.ExtensionDetailsScreen
 import eu.kanade.tachiyomi.ui.browse.source.SourcesScreen.SmartSearchConfig
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen
@@ -50,6 +51,11 @@ fun Screen.sourcesTab(
             false -> SYMR.strings.find_in_another_source
         },
         actions = persistentListOf(
+            AppBar.Action(
+                title = stringResource(KMR.strings.discover_title),
+                icon = Icons.Outlined.TravelExplore,
+                onClick = { navigator.push(MangaDiscoveryScreen()) },
+            ),
             AppBar.Action(
                 title = stringResource(MR.strings.action_global_search),
                 icon = Icons.Outlined.TravelExplore,

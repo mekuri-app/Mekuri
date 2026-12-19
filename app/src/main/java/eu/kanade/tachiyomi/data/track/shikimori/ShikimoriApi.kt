@@ -3,7 +3,11 @@ package eu.kanade.tachiyomi.data.track.shikimori
 import android.net.Uri
 import androidx.compose.ui.util.fastAny
 import androidx.core.net.toUri
+import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.data.database.models.Track
+import eu.kanade.tachiyomi.data.track.anilist.DiscoveryCategory
+import eu.kanade.tachiyomi.data.track.anilist.DiscoveryItem
+import eu.kanade.tachiyomi.data.track.anilist.DiscoveryPage
 import eu.kanade.tachiyomi.data.track.model.TrackMangaMetadata
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.data.track.shikimori.dto.SMAddMangaResponse
@@ -23,6 +27,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import okhttp3.FormBody
+import okhttp3.Headers.Companion.headersOf
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
 import tachiyomi.core.common.util.lang.withIOContext
@@ -91,6 +96,48 @@ class ShikimoriApi(
                     .parseAs<List<SMManga>>()
                     .map { it.toTrack(trackId) }
             }
+        }
+    }
+
+    suspend fun discover(category: DiscoveryCategory, page: Int): DiscoveryPage {
+        val order = when (category) {
+            DiscoveryCategory.POPULAR -> "popularity"
+            DiscoveryCategory.TOP_RATED -> "ranked"
+            else -> throw IllegalArgumentException("Shikimori does not provide this discovery category.")
+        }
+        val safePage = page.coerceAtLeast(1)
+        val uri = "$API_URL/mangas".toUri().buildUpon()
+            .appendQueryParameter("order", order)
+            .appendQueryParameter("limit", DISCOVERY_PAGE_SIZE.toString())
+            .appendQueryParameter("page", safePage.toString())
+            .build()
+        return withIOContext {
+            val response = with(json) {
+                client.newCall(
+                    GET(
+                        uri.toString(),
+                        headers = headersOf("User-Agent", "Mekuri/${BuildConfig.VERSION_NAME}"),
+                    ),
+                ).awaitSuccess().parseAs<List<SMManga>>()
+            }
+            val items = response.mapIndexed { index, manga ->
+                val track = manga.toTrack(trackId).apply {
+                    score = if (score >= 0) score * 10 else score
+                }
+                DiscoveryItem(
+                    manga = track,
+                    alternativeTitles = (
+                        listOfNotNull(manga.russian) +
+                            manga.english.orEmpty() + manga.japanese.orEmpty() + manga.synonyms.orEmpty()
+                        )
+                        .map(String::trim)
+                        .filter(String::isNotBlank)
+                        .distinct(),
+                    genres = manga.genres.mapNotNull { (it.russian ?: it.name).trim().ifBlank { null } }.distinct(),
+                    popularity = (safePage - 1) * DISCOVERY_PAGE_SIZE + index + 1,
+                )
+            }
+            DiscoveryPage(items, response.size >= DISCOVERY_PAGE_SIZE)
         }
     }
 
@@ -216,6 +263,7 @@ class ShikimoriApi(
     )
 
     companion object {
+        private const val DISCOVERY_PAGE_SIZE = 24
         const val BASE_URL = "https://shikimori.io"
         private const val API_URL = "$BASE_URL/api"
         private const val OAUTH_URL = "$BASE_URL/oauth/token"

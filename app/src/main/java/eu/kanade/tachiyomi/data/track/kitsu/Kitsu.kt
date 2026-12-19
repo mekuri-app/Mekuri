@@ -5,6 +5,8 @@ import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.DeletableTracker
+import eu.kanade.tachiyomi.data.track.anilist.DiscoveryCategory
+import eu.kanade.tachiyomi.data.track.anilist.DiscoveryPage
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuOAuth
 import eu.kanade.tachiyomi.data.track.model.TrackMangaMetadata
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
@@ -119,6 +121,12 @@ class Kitsu(id: Long) : BaseTracker(id, "Kitsu"), DeletableTracker {
     override suspend fun search(query: String): List<TrackSearch> {
         return api.search(query)
     }
+
+    suspend fun discover(
+        category: DiscoveryCategory,
+        page: Int = 1,
+        genre: String? = null,
+    ): DiscoveryPage = api.discover(category, page, genre)
 
     override suspend fun refresh(track: Track): Track {
         val remoteTrack = api.getLibManga(track)

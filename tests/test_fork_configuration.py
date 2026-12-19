@@ -12,7 +12,9 @@ class ForkConfigurationTest(unittest.TestCase):
         return (ROOT / path).read_text(encoding="utf-8")
 
     def test_application_and_benchmark_package(self):
-        self.assertIn('applicationId = "app.mekka"', self.text("app/build.gradle.kts"))
+        build_config = self.text("app/build.gradle.kts")
+        self.assertIn('applicationId = "app.mekka"', build_config)
+        self.assertIn('mekkaReleaseNumber.map { "0.1.$it" }.getOrElse("0.1.0")', build_config)
         for name in ("StartupBenchmark.kt", "BaselineProfileGenerator.kt"):
             source = self.text(f"macrobenchmark/src/main/java/tachiyomi/macrobenchmark/{name}")
             self.assertIn('packageName = "app.mekka.benchmark"', source)
@@ -21,17 +23,24 @@ class ForkConfigurationTest(unittest.TestCase):
         root = ET.parse(ROOT / "app/src/main/res/values/strings.xml").getroot()
         self.assertEqual(root.find("string[@name='app_name']").text, "Mekuri")
 
-    def test_splash_transitions_from_white_to_selected_brand_color(self):
+    def test_splash_transitions_from_dark_to_selected_brand_color(self):
         activity = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/main/MainActivity.kt")
-        self.assertIn("ValueAnimator.ofArgb(Color.WHITE, brandColor)", activity)
+        splash_icon = self.text("app/src/main/res/drawable/ic_splash.xml")
+        self.assertIn("ValueAnimator.ofArgb(launchBackground, brandColor)", activity)
+        self.assertIn("val launchBackground = Color.rgb(8, 9, 11)", activity)
         self.assertIn("uiPreferences.colorTheme.get()", activity)
         self.assertIn("SPLASH_BRAND_TRANSITION_DURATION = 420L", activity)
-        self.assertIn("ic_launcher_foreground_black", self.text("app/src/main/res/drawable/ic_splash.xml"))
+        self.assertIn("SPLASH_LOGO_REVEAL_DURATION", activity)
+        self.assertIn("ic_launcher_foreground", splash_icon)
+        self.assertNotIn("ic_komikku", self.text("app/src/main/res/drawable-night/ic_splash.xml"))
+        splash_theme = self.text("app/src/main/res/values/themes.xml")
+        self.assertIn('<item name="android:windowLightStatusBar">false</item>', splash_theme)
+        self.assertIn('android:windowLightNavigationBar" tools:targetApi="o_mr1">false', splash_theme)
         for path in (
             "presentation-core/src/main/res/values/colors.xml",
             "presentation-core/src/main/res/values-night/colors.xml",
         ):
-            self.assertIn('<color name="splash">#FFFFFFFF</color>', self.text(path))
+            self.assertIn('<color name="splash">#FF08090B</color>', self.text(path))
 
     def test_splash_background_is_user_configurable(self):
         prefs = self.text("app/src/main/java/eu/kanade/domain/ui/UiPreferences.kt")
@@ -246,6 +255,100 @@ class ForkConfigurationTest(unittest.TestCase):
         suwayomi = self.text("app/src/main/java/eu/kanade/tachiyomi/data/track/suwayomi/Suwayomi.kt")
         self.assertIn("remote_id = mangaId", suwayomi)
 
+    def test_discover_has_categorized_anilist_feed_and_source_route(self):
+        api = self.text("app/src/main/java/eu/kanade/tachiyomi/data/track/anilist/AnilistApi.kt")
+        categories = self.text("app/src/main/java/eu/kanade/tachiyomi/data/track/anilist/DiscoveryCategory.kt")
+        screen = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/browse/discover/MangaDiscoveryScreen.kt")
+        browse = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/SourcesTab.kt")
+        for category in ("TRENDING", "POPULAR", "TOP_RATED", "LATEST", "RECENTLY_UPDATED", "HIDDEN_GEMS", "GENRE"):
+            self.assertIn(category, categories)
+        self.assertIn("isAdult: false", api)
+        self.assertIn("format_not_in: [NOVEL]", api)
+        self.assertIn('put("page", page.coerceAtLeast(1))', api)
+        self.assertIn("pageInfo.hasNextPage", api)
+        self.assertIn("hasNextPage", screen)
+        self.assertIn("discover_load_more", screen)
+        self.assertIn("GENRE_NAME_PATTERN", api)
+        self.assertIn("searchAliases = aliases", screen)
+        self.assertIn("searchAuthors = authors", screen)
+        self.assertIn("onFindInSources(alias, emptyList(), unified.authors + unified.artists)", screen)
+        self.assertIn("TrackerCatalogSearchScreen(item.manga.title)", screen)
+        self.assertIn("discover_compare_catalogs", screen)
+        source_search = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/globalsearch/SearchScreenModel.kt")
+        self.assertIn("fallbackSearchQueries(query)", source_search)
+        self.assertIn("MAX_SEARCH_QUERIES_PER_SOURCE = 4", source_search)
+        self.assertIn("MAX_AUTHOR_SEARCH_QUERIES_PER_SOURCE = 1", source_search)
+        self.assertIn("if (matches.isNotEmpty()) break", source_search)
+        self.assertIn("matchesAuthorSearchQuery(manga.author, manga.artist, authorQuery)", source_search)
+        global_search_model = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/globalsearch/GlobalSearchScreenModel.kt")
+        self.assertIn("aliasesForInitialQuery(aliasQuery, searchAliases, query)", global_search_model)
+        self.assertIn("aliasesForInitialQuery(aliasQuery, searchAuthors, query)", global_search_model)
+        self.assertIn("matchesAuthorSearchQuery", global_search_model)
+        self.assertTrue((ROOT / "app/src/test/java/eu/kanade/tachiyomi/ui/browse/source/globalsearch/GlobalSearchScreenModelTest.kt").exists())
+        self.assertIn("MangaDiscoveryScreen()", browse)
+        self.assertIn("DiscoveryCategory.supportedBy(it)", screen)
+        self.assertIn("trackerManager.discover(provider, category, page, genre)", screen)
+        for provider_call in (
+            "DiscoveryProvider.ANILIST -> aniList.discover",
+            "DiscoveryProvider.MY_ANIME_LIST -> myAnimeList.discover",
+            "DiscoveryProvider.KITSU -> kitsu.discover",
+            "DiscoveryProvider.SHIKIMORI -> shikimori.discover",
+        ):
+            self.assertIn(provider_call, screen)
+        self.assertIn("DiscoveryProvider.MY_ANIME_LIST -> listOf(POPULAR, TOP_RATED)", categories)
+        self.assertIn("initial = trackerManager.myAnimeList.isLoggedIn", screen)
+        kitsu_api = self.text("app/src/main/java/eu/kanade/tachiyomi/data/track/kitsu/KitsuApi.kt")
+        mal_api = self.text("app/src/main/java/eu/kanade/tachiyomi/data/track/myanimelist/MyAnimeListApi.kt")
+        shikimori_api = self.text("app/src/main/java/eu/kanade/tachiyomi/data/track/shikimori/ShikimoriApi.kt")
+        self.assertIn("parseAs<KitsuDiscoveryResponse>()", kitsu_api)
+        self.assertIn("parseAs<MALSearchResult>()", mal_api)
+        self.assertIn("parseAs<List<SMManga>>()", shikimori_api)
+        self.assertIn("selectedProvider == DiscoveryProvider.MY_ANIME_LIST && !myAnimeListLoggedIn", screen)
+        self.assertIn("SettingsTrackingScreen", screen)
+        self.assertIn("DISCOVERY_PAGE_SIZE = 24", api)
+        discovery_dto = self.text("app/src/main/java/eu/kanade/tachiyomi/data/track/anilist/dto/ALDiscovery.kt")
+        self.assertIn("val startDate: ALFuzzyDate? = null", discovery_dto)
+        self.assertIn("item.startDate?.asDateString().orEmpty()", api)
+        shikimori_dto = self.text("app/src/main/java/eu/kanade/tachiyomi/data/track/shikimori/dto/SMManga.kt")
+        self.assertIn("val airedOn: String? = null", shikimori_dto)
+        self.assertIn("val english: List<String>? = null", shikimori_dto)
+        self.assertIn("val japanese: List<String>? = null", shikimori_dto)
+        self.assertIn("manga.english.orEmpty() + manga.japanese.orEmpty()", shikimori_api)
+        mal_api = self.text("app/src/main/java/eu/kanade/tachiyomi/data/track/myanimelist/MyAnimeListApi.kt")
+        self.assertIn("alternative_titles,genres,authors", mal_api)
+        self.assertIn("manga.genres.map { it.name.trim() }", mal_api)
+        mal_dto = self.text("app/src/main/java/eu/kanade/tachiyomi/data/track/myanimelist/dto/MALManga.kt")
+        self.assertIn("val mean: Double? = null", mal_dto)
+        self.assertIn("score = searchItem.mean ?: -1.0", mal_api)
+        self.assertIn("alternative_titles,genres,authors{first_name,last_name}", mal_api)
+        self.assertIn("manga.alternativeTitles", mal_api)
+        self.assertIn("val alternativeTitles: MALAlternativeTitles? = null", mal_dto)
+        self.assertTrue((ROOT / "app/src/test/java/eu/kanade/tachiyomi/data/track/TrackerDiscoveryDtoTest.kt").exists())
+        self.assertTrue((ROOT / "app/src/test/java/eu/kanade/tachiyomi/data/track/DiscoveryCategoryTest.kt").exists())
+
+    def test_extension_updates_are_bounded_cancellable_and_release_terminal_state(self):
+        installer = self.text("app/src/main/java/eu/kanade/tachiyomi/extension/util/ExtensionInstaller.kt")
+        self.assertIn("Semaphore(MAX_CONCURRENT_DOWNLOADS)", installer)
+        self.assertIn("MAX_CONCURRENT_DOWNLOADS = 2", installer)
+        self.assertIn("httpClient.newCall(request).awaitSuccess()", installer)
+        self.assertIn("currentCoroutineContext().ensureActive()", installer)
+        self.assertIn("catch (e: CancellationException)", installer)
+        self.assertIn("activeJobs.remove(pkgName, job)", installer)
+        self.assertIn("activeSteps.remove(downloadId, step)", installer)
+        self.assertIn("activeSteps[downloadId]?.value = InstallStep.Idle", installer)
+        self.assertIn("synchronized(activeJobs)", installer)
+        self.assertIn("simultaneous install taps must not", installer)
+        self.assertIn("UUID.randomUUID()", installer)
+        screen_model = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/browse/extension/ExtensionsScreenModel.kt")
+        update_all = screen_model.split("fun updateAllExtensions()", 1)[1].split("fun installExtension", 1)[0]
+        self.assertIn("distinctBy { it.pkgName to it.signatureHash }", update_all)
+        self.assertIn("extensionManager.updateExtension(extension).collectToInstallUpdate(extension)", update_all)
+        self.assertIn("takeWhile { installStep -> !installStep.isCompleted() }", screen_model)
+        refresh = screen_model.split("fun findAvailableExtensions()", 1)[1].split("fun trustExtension", 1)[0]
+        self.assertIn("extensionRefreshMutex.tryLock()", refresh)
+        self.assertIn("extensionRefreshMutex.unlock()", refresh)
+        self.assertNotIn("delay(1.seconds)", refresh)
+
     def test_discovery_provider_preferences_filter_and_order_catalog_search(self):
         preferences = self.text("app/src/main/java/eu/kanade/domain/ui/UiPreferences.kt")
         self.assertIn('getStringSet(\n        "pref_discovery_providers"', preferences)
@@ -256,14 +359,33 @@ class ForkConfigurationTest(unittest.TestCase):
         self.assertIn("if (selected.isEmpty())", settings)
         screen = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/browse/trackersearch/TrackerCatalogSearchScreen.kt")
         self.assertIn("provider in enabledProviders", screen)
+        self.assertIn("results = null\n                                isLoading = it.isNotBlank()", screen)
+        self.assertIn("mutableStateOf(initialQuery.isNotBlank())", screen)
         self.assertIn("provider == defaultProvider", screen)
         self.assertIn("import tachiyomi.presentation.core.util.collectAsState", screen)
         self.assertIn("catch (_: Exception)", screen)
+        self.assertIn("TrackerCatalogResult(tracker, emptyList(), failed = true)", screen)
+        self.assertIn("needsLogin = true", screen)
+        self.assertIn("isLoggedInFlow.collectAsState", screen)
+        self.assertIn("SettingsTrackingScreen", screen)
+        self.assertIn("tracker_catalog_login_required", screen)
+        self.assertIn("tracker_catalog_provider_failed", screen)
+        self.assertIn("retryNonce++", screen)
+        self.assertIn("unifyCatalogMatches(", screen)
+        catalog_result = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/browse/trackersearch/TrackerCatalogResult.kt")
+        self.assertIn("return normalized.ifBlank", catalog_result)
+        self.assertIn("getOrPut(normalizeCatalogTitle(hit.match.title))", catalog_result)
+        self.assertIn("group.none { it.providerId == hit.providerId }", catalog_result)
+        self.assertIn("alternativeTitles = matchingEntries", catalog_result)
+        self.assertIn("preferred.providerId}:${preferred.match.remote_id}", catalog_result)
+        self.assertIn("group.providerNames.joinToString", screen)
         self.assertNotIn("catch (_: Throwable)", screen)
 
     def test_tracker_catalog_results_route_to_configured_manga_sources(self):
         screen = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/browse/trackersearch/TrackerCatalogSearchScreen.kt")
-        self.assertIn("navigator.push(GlobalSearchScreen(match.title))", screen)
+        self.assertIn("GlobalSearchScreen(", screen)
+        self.assertIn("searchAliases = group.alternativeTitles", screen)
+        self.assertIn("searchAuthors = match.authors + match.artists", screen)
         self.assertIn("context.openInBrowser(match.tracking_url)", screen)
         for provider in ("aniList", "myAnimeList", "kitsu", "shikimori"):
             self.assertIn(f"trackerManager.{provider}", screen)
@@ -315,8 +437,16 @@ class ForkConfigurationTest(unittest.TestCase):
         self.assertIn("${{ runner.temp }}/mekka-release/*.apk", release)
         ci = self.text(".github/workflows/mekka-ci.yml")
         self.assertIn("x86_64-release-install-smoke:", ci)
+        self.assertIn("arm64-release-install-smoke:", ci)
         self.assertIn("x86-32-release-install-smoke:", ci)
-        self.assertIn("arm64-v8a x86_64 universal", ci)
+        x86_64_job = ci.split("x86_64-release-install-smoke:", 1)[1].split("arm64-release-install-smoke:", 1)[0]
+        arm64_job = ci.split("arm64-release-install-smoke:", 1)[1].split("x86-32-release-install-smoke:", 1)[0]
+        self.assertIn("arch: x86_64", x86_64_job)
+        self.assertIn("x86_64 universal", x86_64_job)
+        self.assertNotIn("arm64-v8a x86_64 universal", x86_64_job)
+        self.assertIn("runs-on: ubuntu-24.04-arm", arm64_job)
+        self.assertIn("arch: arm64-v8a", arm64_job)
+        self.assertIn("arm64-v8a universal", arm64_job)
         self.assertIn("x86 universal", ci)
 
     def test_updater_targets_mekka_not_upstream(self):
