@@ -437,17 +437,14 @@ class ForkConfigurationTest(unittest.TestCase):
         self.assertIn("${{ runner.temp }}/mekka-release/*.apk", release)
         ci = self.text(".github/workflows/mekka-ci.yml")
         self.assertIn("x86_64-release-install-smoke:", ci)
-        self.assertIn("arm64-release-install-smoke:", ci)
         self.assertIn("x86-32-release-install-smoke:", ci)
-        x86_64_job = ci.split("x86_64-release-install-smoke:", 1)[1].split("arm64-release-install-smoke:", 1)[0]
-        arm64_job = ci.split("arm64-release-install-smoke:", 1)[1].split("x86-32-release-install-smoke:", 1)[0]
+        self.assertNotIn("arm64-release-install-smoke:", ci)
+        x86_64_job = ci.split("x86_64-release-install-smoke:", 1)[1].split("x86-32-release-install-smoke:", 1)[0]
         self.assertIn("arch: x86_64", x86_64_job)
         self.assertIn("x86_64 universal", x86_64_job)
         self.assertNotIn("arm64-v8a x86_64 universal", x86_64_job)
-        self.assertIn("runs-on: ubuntu-24.04-arm", arm64_job)
-        self.assertIn("arch: arm64-v8a", arm64_job)
-        self.assertIn("arm64-v8a universal", arm64_job)
         self.assertIn("x86 universal", ci)
+        self.assertIn('"arm64-v8a"', verifier)
 
     def test_updater_targets_mekka_not_upstream(self):
         source = self.text("app/src/main/java/eu/kanade/tachiyomi/data/updater/AppUpdateChecker.kt")

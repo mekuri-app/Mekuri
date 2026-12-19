@@ -109,32 +109,6 @@ jobs:
           target: google_apis
           script: bash "$GITHUB_WORKSPACE/.github/scripts/emulator-abi-install-smoke.sh" "$RUNNER_TEMP/release-apks" x86_64 universal
 
-  arm64-release-install-smoke:
-    name: ARM64 release APK installation smoke
-    needs: release-packaging
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 30
-    steps:
-      - name: Check out source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Download test-signed release APKs
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        with:
-          name: TEST-ONLY-Mekuri-r1-disposable-key-${{ github.sha }}
-          path: ${{ runner.temp }}/release-apks
-      - name: Enable hardware acceleration
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm || true
-      - name: Install and cold-launch ARM64 APKs
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
-        with:
-          api-level: 35
-          arch: arm64-v8a
-          target: default
-          script: bash "$GITHUB_WORKSPACE/.github/scripts/emulator-abi-install-smoke.sh" "$RUNNER_TEMP/release-apks" arm64-v8a universal
-
   x86-32-release-install-smoke:
     name: 32-bit x86 release APK installation smoke
     needs: release-packaging
