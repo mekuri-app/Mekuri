@@ -39,7 +39,7 @@ jobs:
       - name: Verify R7 preview APK identity
         run: python3 .github/scripts/verify-preview-identity.py
       - name: Run unit tests
-        run: ./gradlew testDebugUnitTest
+        run: .github/scripts/run-gradle-check.sh testDebugUnitTest
       - name: Verify SQLDelight migrations
         run: ./gradlew verifySqlDelightMigration
       - name: Upload debug APK
