@@ -14,7 +14,6 @@ upstream history, see [Komikku's changelog](.github/UPSTREAM_CHANGELOG.md).
 ### Improve
 - Match catalog titles to sources using alternate titles and bounded author/artist fallbacks, retaining only exact normalized credit matches.
 - Download and update extension APKs with bounded concurrency, cancellable buffered I/O, unique temporary files, and reliable install-state cleanup.
-- Refine the configurable launch transition with a staged logo reveal and a timed activity handoff.
 - Show provider login requirements and per-provider search failures with retry paths instead of hiding unsuccessful catalog searches.
 - Extend release installation smoke checks to ARM64, x86_64, and 32-bit x86 APKs on compatible emulators; validate all supported ABIs during packaging and derive the displayed patch version from the Mekuri release number.
 
