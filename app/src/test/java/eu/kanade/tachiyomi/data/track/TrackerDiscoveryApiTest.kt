@@ -1,0 +1,213 @@
+package eu.kanade.tachiyomi.data.track
+
+import eu.kanade.tachiyomi.data.track.anilist.AnilistApi
+import eu.kanade.tachiyomi.data.track.anilist.DiscoveryCategory
+import eu.kanade.tachiyomi.data.track.anilist.AnilistInterceptor
+import eu.kanade.tachiyomi.data.track.kitsu.KitsuApi
+import eu.kanade.tachiyomi.data.track.kitsu.KitsuInterceptor
+import eu.kanade.tachiyomi.data.track.model.TrackSearch
+import eu.kanade.tachiyomi.data.track.myanimelist.MyAnimeListApi
+import eu.kanade.tachiyomi.data.track.myanimelist.MyAnimeListInterceptor
+import eu.kanade.tachiyomi.data.track.shikimori.ShikimoriApi
+import eu.kanade.tachiyomi.data.track.shikimori.ShikimoriInterceptor
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.shouldBe
+import io.mockk.any
+import io.mockk.mockk
+import io.mockk.verify
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import okhttp3.Interceptor
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import java.io.IOException
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.InjektScope
+import uy.kohesive.injekt.api.addSingleton
+import uy.kohesive.injekt.registry.default.DefaultRegistrar
+
+class TrackerDiscoveryApiTest {
+
+    private lateinit var originalInjekt: InjektScope
+
+    @BeforeEach
+    fun setUp() {
+        originalInjekt = Injekt
+        Injekt = InjektScope(DefaultRegistrar()).apply {
+            addSingleton(Json { ignoreUnknownKeys = true })
+        }
+    }
+
+    @AfterEach
+    fun tearDown() {
+        Injekt = originalInjekt
+    }
+
+    @Test
+    fun `AniList discovery uses the public client and maps a response`() = runBlocking {
+        var request: Request? = null
+        val interceptor = mockk<AnilistInterceptor>(relaxed = true)
+        val api = AnilistApi(
+            client = responseClient(ANILIST_RESPONSE) { request = it },
+            interceptor = interceptor,
+        )
+
+        val page = api.discover(DiscoveryCategory.POPULAR, page = 2)
+
+        verify(exactly = 0) { interceptor.intercept(any()) }
+        request?.url?.encodedPath shouldBe "/"
+        request?.method shouldBe "POST"
+        request?.body?.let(::bodyText)?.contains("POPULARITY_DESC") shouldBe true
+        page.hasNextPage shouldBe true
+        page.items.single().manga.title shouldBe "AniList title"
+        page.items.single().manga.authors shouldBe listOf("Story author")
+        page.items.single().genres shouldBe listOf("Action")
+    }
+
+    @Test
+    fun `MyAnimeList ranking discovery maps nullable scores genres and paging`() = runBlocking {
+        var request: Request? = null
+        val api = MyAnimeListApi(
+            trackId = 2L,
+            client = responseClient(MAL_RESPONSE) { request = it },
+            interceptor = mockk<MyAnimeListInterceptor>(relaxed = true),
+        )
+
+        val page = api.discover(DiscoveryCategory.TOP_RATED, page = 2)
+
+        request?.url?.encodedPath shouldBe "/v2/manga/ranking"
+        request?.url?.queryParameter("ranking_type") shouldBe "all"
+        request?.url?.queryParameter("offset") shouldBe "24"
+        page.hasNextPage shouldBe true
+        page.items.single().manga.score shouldBe -1.0
+        page.items.single().alternativeTitles shouldBe listOf("English title", "日本語タイトル", "Alias")
+        page.items.single().genres shouldBe listOf("Drama")
+    }
+
+    @Test
+    fun `Kitsu discovery maps titles and follows the provider next link`() = runBlocking {
+        var request: Request? = null
+        val api = KitsuApi(
+            client = responseClient(KITSU_RESPONSE) { request = it },
+            interceptor = mockk<KitsuInterceptor>(relaxed = true),
+        )
+
+        val page = api.discover(DiscoveryCategory.POPULAR, page = 1)
+
+        request?.url?.encodedPath shouldBe "/api/edge/manga"
+        request?.url?.queryParameter("sort") shouldBe "popularityRank"
+        page.hasNextPage shouldBe true
+        page.items.single().manga.title shouldBe "Kitsu title"
+        page.items.single().alternativeTitles shouldBe
+            listOf("Kitsu title", "日本語タイトル", "Short title", "Alternative")
+    }
+
+    @Test
+    fun `Shikimori discovery maps aliases genres scores and pagination`() = runBlocking {
+        var request: Request? = null
+        val api = ShikimoriApi(
+            trackId = 4L,
+            client = responseClient(SHIKIMORI_RESPONSE) { request = it },
+            interceptor = mockk<ShikimoriInterceptor>(relaxed = true),
+        )
+
+        val page = api.discover(DiscoveryCategory.POPULAR, page = 1)
+
+        request?.url?.encodedPath shouldBe "/api/mangas"
+        request?.url?.queryParameter("order") shouldBe "popularity"
+        request?.header("User-Agent") shouldBe "Mekuri/${eu.kanade.tachiyomi.BuildConfig.VERSION_NAME}"
+        page.hasNextPage shouldBe true
+        page.items.single().manga.score shouldBe 75.0
+        page.items.single().alternativeTitles shouldBe listOf("Название", "English title", "日本語タイトル", "Alias")
+        page.items.single().genres shouldBe listOf("Боевик")
+    }
+
+    @Test
+    fun `all catalog APIs propagate transport failures for provider-level graceful handling`() = runBlocking {
+        val offlineClient = OkHttpClient.Builder()
+            .addInterceptor(Interceptor { throw IOException("offline") })
+            .build()
+
+        shouldThrow<IOException> {
+            AnilistApi(offlineClient, mockk<AnilistInterceptor>(relaxed = true))
+                .discover(DiscoveryCategory.POPULAR)
+        }
+        shouldThrow<IOException> {
+            MyAnimeListApi(1L, offlineClient, mockk<MyAnimeListInterceptor>(relaxed = true))
+                .discover(DiscoveryCategory.POPULAR)
+        }
+        shouldThrow<IOException> {
+            KitsuApi(offlineClient, mockk<KitsuInterceptor>(relaxed = true))
+                .discover(DiscoveryCategory.POPULAR)
+        }
+        shouldThrow<IOException> {
+            ShikimoriApi(1L, offlineClient, mockk<ShikimoriInterceptor>(relaxed = true))
+                .discover(DiscoveryCategory.POPULAR)
+        }
+    }
+
+    private fun responseClient(body: String, capture: (Request) -> Unit): OkHttpClient =
+        OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                capture(chain.request())
+                response(chain.request(), body)
+            }
+            .build()
+
+    private fun response(request: Request, body: String): Response = Response.Builder()
+        .request(request)
+        .protocol(Protocol.HTTP_1_1)
+        .code(200)
+        .message("OK")
+        .body(body.toResponseBody("application/json".toMediaType()))
+        .build()
+
+    private fun bodyText(requestBody: okhttp3.RequestBody): String =
+        okio.Buffer().use { buffer ->
+            requestBody.writeTo(buffer)
+            buffer.readUtf8()
+        }
+
+    private companion object {
+        const val ANILIST_RESPONSE = """
+            {"data":{"Page":{"pageInfo":{"hasNextPage":true},"media":[{
+              "id":1,"title":{"userPreferred":"AniList title"},"coverImage":{"large":"cover"},
+              "genres":["Action"],"staff":{"edges":[{"role":"Story","node":{"name":{"userPreferred":"Story author","full":"Story author","native":null}}}]}
+            }]}}}
+        """
+
+        const val MAL_RESPONSE = """
+            {"data":[{"node":{
+              "id":2,"title":"MAL title","num_chapters":12,"mean":null,
+              "main_picture":{"large":null,"medium":"cover"},"status":"finished",
+              "media_type":"manga","start_date":null,
+              "alternative_titles":{"en":"English title","ja":"日本語タイトル","synonyms":["Alias"]},
+              "genres":[{"id":1,"name":"Drama"}],"authors":[]
+            }}],"paging":{"next":"https://api.myanimelist.net/v2/manga/ranking?offset=48"}}
+        """
+
+        const val KITSU_RESPONSE = """
+            {"data":[{"id":"3","attributes":{
+              "canonicalTitle":"Kitsu title","titles":{"en":"Kitsu title","ja_jp":"日本語タイトル"},
+              "abbreviatedTitles":["Short title","Alternative"],"averageRating":"82.5",
+              "popularityRank":4,"subtype":"manga","status":"finished"
+            }}],"links":{"next":"https://kitsu.app/api/edge/manga?page%5Boffset%5D=24"}}
+        """
+
+        const val SHIKIMORI_RESPONSE = """
+            [{"id":4,"name":"Shikimori title","chapters":10,
+              "image":{"preview":"/cover"},"score":7.5,"url":"/mangas/4",
+              "status":"released","kind":"manga","russian":"Название",
+              "english":["English title"],"japanese":["日本語タイトル"],"synonyms":["Alias"],
+              "genres":[{"name":"Action","russian":"Боевик"}]
+            }]
+        """
+    }
+}

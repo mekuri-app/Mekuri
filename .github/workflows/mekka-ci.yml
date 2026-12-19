@@ -84,7 +84,7 @@ jobs:
           retention-days: 7
 
   x86_64-release-install-smoke:
-    name: x86_64 release APK installation smoke
+    name: ARM64 and x86_64 release APK installation smoke
     needs: release-packaging
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -107,7 +107,7 @@ jobs:
           api-level: 34
           arch: x86_64
           target: google_apis
-          script: bash "$GITHUB_WORKSPACE/.github/scripts/emulator-abi-install-smoke.sh" "$RUNNER_TEMP/release-apks" x86_64 universal
+          script: bash "$GITHUB_WORKSPACE/.github/scripts/emulator-abi-install-smoke.sh" "$RUNNER_TEMP/release-apks" arm64-v8a x86_64 universal
 
   x86-32-release-install-smoke:
     name: 32-bit x86 release APK installation smoke

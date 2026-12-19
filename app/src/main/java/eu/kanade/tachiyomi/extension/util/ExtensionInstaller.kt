@@ -18,6 +18,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
@@ -68,6 +69,7 @@ internal class ExtensionInstaller(
      * @param url The url of the apk.
      * @param extension The extension to install.
      */
+    @OptIn(InternalCoroutinesApi::class)
     fun downloadAndInstall(url: String, extension: Extension): Flow<InstallStep> {
         val pkgName = extension.pkgName +
             // KMK -->
@@ -90,20 +92,29 @@ internal class ExtensionInstaller(
                         currentCoroutineContext().ensureActive()
                         newStep.value = InstallStep.Downloading
                         val request = Request.Builder().url(url).build()
-                        httpClient.newCall(request).awaitSuccess().use { response ->
-                            val body = response.body
-                                ?: throw IllegalStateException("Extension download returned an empty response")
-                            tmpFile.outputStream().buffered().use { output ->
-                                body.byteStream().buffered().use { input ->
-                                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                                    while (true) {
-                                        currentCoroutineContext().ensureActive()
-                                        val count = input.read(buffer)
-                                        if (count < 0) break
-                                        output.write(buffer, 0, count)
+                        val call = httpClient.newCall(request)
+                        val callCancellation = currentCoroutineContext()[Job]
+                            ?.invokeOnCompletion(onCancelling = true) { cause ->
+                                if (cause != null) call.cancel()
+                            }
+                        try {
+                            call.awaitSuccess().use { response ->
+                                val body = response.body
+                                    ?: throw IllegalStateException("Extension download returned an empty response")
+                                tmpFile.outputStream().buffered().use { output ->
+                                    body.byteStream().buffered().use { input ->
+                                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                                        while (true) {
+                                            currentCoroutineContext().ensureActive()
+                                            val count = input.read(buffer)
+                                            if (count < 0) break
+                                            output.write(buffer, 0, count)
+                                        }
                                     }
                                 }
                             }
+                        } finally {
+                            callCancellation?.dispose()
                         }
                         currentCoroutineContext().ensureActive()
 
@@ -121,16 +132,23 @@ internal class ExtensionInstaller(
                             newStep.value = InstallStep.Error
                         } else {
                             // KMK <--
-                            currentCoroutineContext().ensureActive()
-                            newStep.value = InstallStep.Installing
-                            installApk(downloadId, tmpFile)
-                            handedOffToInstaller = true
+                            val currentJob = currentCoroutineContext()[Job]
+                                ?: throw CancellationException("Extension install job is no longer active")
+                            synchronized(activeJobs) {
+                                if (!currentJob.isActive || activeJobs[pkgName] !== currentJob) {
+                                    throw CancellationException("Extension install was superseded or cancelled")
+                                }
+                                newStep.value = InstallStep.Installing
+                                installApk(downloadId, tmpFile)
+                                handedOffToInstaller = true
+                            }
                             // KMK -->
                         }
                     }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    currentCoroutineContext().ensureActive()
                     logcat(LogPriority.ERROR, e)
                     newStep.value = InstallStep.Error
                 } finally {

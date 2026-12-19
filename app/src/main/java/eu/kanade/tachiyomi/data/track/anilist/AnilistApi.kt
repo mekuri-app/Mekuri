@@ -325,7 +325,7 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
                 }
             }
             val response = with(json) {
-                authClient.newCall(
+                client.newCall(
                     POST(API_URL, body = payload.toString().toRequestBody(jsonMime)),
                 ).awaitALSuccess().parseAs<ALDiscoveryResponse>()
             }

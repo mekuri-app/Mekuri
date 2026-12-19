@@ -330,7 +330,8 @@ class ForkConfigurationTest(unittest.TestCase):
         installer = self.text("app/src/main/java/eu/kanade/tachiyomi/extension/util/ExtensionInstaller.kt")
         self.assertIn("Semaphore(MAX_CONCURRENT_DOWNLOADS)", installer)
         self.assertIn("MAX_CONCURRENT_DOWNLOADS = 2", installer)
-        self.assertIn("httpClient.newCall(request).awaitSuccess()", installer)
+        self.assertIn("val call = httpClient.newCall(request)", installer)
+        self.assertIn("call.awaitSuccess()", installer)
         self.assertIn("currentCoroutineContext().ensureActive()", installer)
         self.assertIn("catch (e: CancellationException)", installer)
         self.assertIn("activeJobs.remove(pkgName, job)", installer)
@@ -338,6 +339,8 @@ class ForkConfigurationTest(unittest.TestCase):
         self.assertIn("activeSteps[downloadId]?.value = InstallStep.Idle", installer)
         self.assertIn("synchronized(activeJobs)", installer)
         self.assertIn("simultaneous install taps must not", installer)
+        self.assertIn("invokeOnCompletion(onCancelling = true)", installer)
+        self.assertIn("activeJobs[pkgName] !== currentJob", installer)
         self.assertIn("UUID.randomUUID()", installer)
         screen_model = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/browse/extension/ExtensionsScreenModel.kt")
         update_all = screen_model.split("fun updateAllExtensions()", 1)[1].split("fun installExtension", 1)[0]
@@ -438,11 +441,9 @@ class ForkConfigurationTest(unittest.TestCase):
         ci = self.text(".github/workflows/mekka-ci.yml")
         self.assertIn("x86_64-release-install-smoke:", ci)
         self.assertIn("x86-32-release-install-smoke:", ci)
-        self.assertNotIn("arm64-release-install-smoke:", ci)
         x86_64_job = ci.split("x86_64-release-install-smoke:", 1)[1].split("x86-32-release-install-smoke:", 1)[0]
         self.assertIn("arch: x86_64", x86_64_job)
-        self.assertIn("x86_64 universal", x86_64_job)
-        self.assertNotIn("arm64-v8a x86_64 universal", x86_64_job)
+        self.assertIn("arm64-v8a x86_64 universal", x86_64_job)
         self.assertIn("x86 universal", ci)
         self.assertIn('"arm64-v8a"', verifier)
 
