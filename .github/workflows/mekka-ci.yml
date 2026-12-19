@@ -47,6 +47,7 @@ jobs:
           from pathlib import Path
           import xml.etree.ElementTree as ET
 
+          found_failure = False
           for report in Path("app/build/test-results").rglob("*.xml"):
               try:
                   root = ET.parse(report).getroot()
@@ -54,9 +55,17 @@ jobs:
                   continue
               for case in root.iter("testcase"):
                   for failure in (*case.findall("failure"), *case.findall("error")):
+                      found_failure = True
                       detail = " ".join((failure.get("message", ""), failure.text or "").split())
-                      detail = detail.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A").replace(":", "%3A").replace(",", "%2C")
+                      detail = detail.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
                       print(f"::error title=Unit test failed::{case.get('classname', '')}.{case.get('name', '')}: {detail[:3000]}")
+          if not found_failure:
+              import os
+              log = Path(os.environ["RUNNER_TEMP"]) / "unit-test.log"
+              if log.exists():
+                  detail = "\\n".join(log.read_text(errors="replace").splitlines()[-35:])
+                  detail = detail.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+                  print(f"::error title=Unit test task failed::{detail[:5000]}")
           PY
       - name: Upload unit test reports
         if: always()
