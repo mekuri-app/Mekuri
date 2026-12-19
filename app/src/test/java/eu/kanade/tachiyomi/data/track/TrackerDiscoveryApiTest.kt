@@ -73,14 +73,16 @@ class TrackerDiscoveryApiTest {
     @Test
     fun `MyAnimeList ranking discovery maps nullable scores genres and paging`() = runBlocking {
         var request: Request? = null
+        val interceptor = mockk<MyAnimeListInterceptor>(relaxed = true)
         val api = MyAnimeListApi(
             trackId = 2L,
             client = responseClient(MAL_RESPONSE) { request = it },
-            interceptor = mockk<MyAnimeListInterceptor>(relaxed = true),
+            interceptor = interceptor,
         )
 
         val page = api.discover(DiscoveryCategory.TOP_RATED, page = 2)
 
+        verify(exactly = 0) { interceptor.intercept(any()) }
         request?.url?.encodedPath shouldBe "/v2/manga/ranking"
         request?.url?.queryParameter("ranking_type") shouldBe "all"
         request?.url?.queryParameter("offset") shouldBe "24"

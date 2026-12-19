@@ -118,7 +118,7 @@ class MyAnimeListApi(
 
         return withIOContext {
             val result = with(json) {
-                authClient.newCall(GET(url.toString()))
+                client.newCall(GET(url.toString()))
                     .awaitSuccess()
                     .parseAs<MALSearchResult>()
             }
