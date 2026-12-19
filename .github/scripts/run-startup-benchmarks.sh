@@ -89,14 +89,29 @@ run_benchmark() {
       } >> "$GITHUB_STEP_SUMMARY"
     fi
   else
-    local status=$?
+    local status=$? instrumentation_report gradle_failure
     collect_benchmark_diagnostics "$label" "$benchmark_class" || true
-    if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
-      echo "Startup benchmark $label failed (exit $status). Full Gradle output is in the benchmark artifact." >> "$GITHUB_STEP_SUMMARY"
+    instrumentation_report=$(cat "$log_dir/$label-instrumentation.txt" 2>/dev/null || true)
+    gradle_failure=$(sed -n '/^\* What went wrong:/,/^\* Try:/p' "$log" | head -n 100 || true)
+    if [[ -z $gradle_failure ]]; then
+      gradle_failure=$(grep -E -i 'Caused by:|Execution failed|Exception|Error|Unable|AssumptionViolated|failed' "$log" | tail -n 60 || true)
     fi
-    while IFS= read -r line; do
-      printf '::error::%s\n' "${line//%/%25}"
-    done < <(tail -n 80 "$log")
+    if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
+      {
+        echo "Startup benchmark $label failed (exit $status). Full Gradle output and captured device diagnostics are in the benchmark artifact."
+        echo
+        echo 'Instrumentation report:'
+        printf '%s\n' "$instrumentation_report"
+        echo 'Gradle failure summary:'
+        printf '%s\n' "$gradle_failure"
+      } >> "$GITHUB_STEP_SUMMARY"
+    fi
+    for diagnostic in "$instrumentation_report" "$gradle_failure"; do
+      diagnostic=${diagnostic//'%'/'%25'}
+      diagnostic=${diagnostic//$'\r'/'%0D'}
+      diagnostic=${diagnostic//$'\n'/'%0A'}
+      [[ -z $diagnostic ]] || echo "::error title=$label-diagnostic::$diagnostic"
+    done
     return "$status"
   fi
 }
