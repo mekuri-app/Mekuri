@@ -220,7 +220,7 @@ class TrackerDiscoveryApiTest {
                 requestStarted.await(5, TimeUnit.SECONDS) shouldBe true
             }
             request.cancelAndJoin()
-            capturedCall.get()?.isCanceled shouldBe true
+            capturedCall.get()?.isCanceled() shouldBe true
         } finally {
             request.cancelAndJoin()
             releaseResponse.countDown()
