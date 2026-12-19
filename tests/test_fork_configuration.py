@@ -330,8 +330,12 @@ class ForkConfigurationTest(unittest.TestCase):
         mal_api = self.text("app/src/main/java/eu/kanade/tachiyomi/data/track/myanimelist/MyAnimeListApi.kt")
         shikimori_api = self.text("app/src/main/java/eu/kanade/tachiyomi/data/track/shikimori/ShikimoriApi.kt")
         self.assertIn("parseAs<KitsuDiscoveryResponse>()", kitsu_api)
+        kitsu_discover = kitsu_api.split("suspend fun discover", 1)[1].split("suspend fun getMangaDetails", 1)[0]
+        self.assertIn(".toHttpUrl().newBuilder()", kitsu_discover)
         self.assertIn("parseAs<MALSearchResult>()", mal_api)
         self.assertIn("parseAs<List<SMManga>>()", shikimori_api)
+        shikimori_discover = shikimori_api.split("suspend fun discover", 1)[1].split("suspend fun getMangaDetails", 1)[0]
+        self.assertIn(".toHttpUrl().newBuilder()", shikimori_discover)
         mal_discover = mal_api.split("suspend fun discover", 1)[1].split("suspend fun getMangaDetails", 1)[0]
         self.assertIn('"X-MAL-CLIENT-ID", CLIENT_ID', mal_discover)
         self.assertIn(".toHttpUrl().newBuilder()", mal_discover)

@@ -29,6 +29,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import okhttp3.FormBody
 import okhttp3.Headers.Companion.headersOf
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -164,18 +165,17 @@ class KitsuApi(private val client: OkHttpClient, interceptor: KitsuInterceptor) 
             DiscoveryCategory.RECENTLY_UPDATED -> "-updatedAt"
             else -> throw IllegalArgumentException("Kitsu does not provide this discovery category.")
         }
-        val uri = BASE_URL.toUri().buildUpon()
-            .appendPath("manga")
-            .appendQueryParameter("sort", sort)
-            .appendQueryParameter("page[limit]", DISCOVERY_PAGE_SIZE.toString())
-            .appendQueryParameter("page[offset]", ((page.coerceAtLeast(1) - 1) * DISCOVERY_PAGE_SIZE).toString())
-            .apply { safeGenre?.let { appendQueryParameter("filter[categories]", it) } }
+        val url = "${BASE_URL}manga".toHttpUrl().newBuilder()
+            .addQueryParameter("sort", sort)
+            .addQueryParameter("page[limit]", DISCOVERY_PAGE_SIZE.toString())
+            .addQueryParameter("page[offset]", ((page.coerceAtLeast(1) - 1) * DISCOVERY_PAGE_SIZE).toString())
+            .apply { safeGenre?.let { addQueryParameter("filter[categories]", it) } }
             .build()
 
         return withIOContext {
             val response = with(json) {
                 client.newCall(
-                    GET(uri.toString(), headers = headersOf("Accept", VND_API_JSON)),
+                    GET(url.toString(), headers = headersOf("Accept", VND_API_JSON)),
                 ).awaitSuccess().parseAs<KitsuDiscoveryResponse>()
             }
             val items = response.data.mapNotNull { manga ->
