@@ -4,6 +4,10 @@
 .kotlin
 build
 
+# Python test and tooling caches
+__pycache__/
+*.py[cod]
+
 # IDE files
 *.iml
 .idea/*

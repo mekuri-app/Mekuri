@@ -7,25 +7,57 @@ cd "$repo_root"
 log_dir="macrobenchmark/build/startup-benchmark-logs"
 mkdir -p "$log_dir"
 
+collect_benchmark_diagnostics() {
+  local label="$1"
+  local benchmark_class="$2"
+  local report_root="macrobenchmark/build/outputs/androidTest-results/connected/benchmark"
+  adb logcat -d -v threadtime -s Benchmark:D TestRunner:I AndroidRuntime:E \
+    > "$log_dir/$label-device.log" 2>&1 || true
+  adb shell 'find /sdcard/Android/media -print 2>&1' \
+    > "$log_dir/$label-device-media-tree.txt" 2>&1 || true
+  find macrobenchmark/build/outputs -type f -print 2>/dev/null | sort \
+    > "$log_dir/$label-host-output-files.txt" || true
+  python3 .github/scripts/inspect_startup_benchmark_run.py \
+    --root "$report_root" \
+    --class-name "$benchmark_class" \
+    --method startupNoCompilation \
+    --output "$log_dir/$label-instrumentation.txt"
+}
+
 run_benchmark() {
   local benchmark_class="$1"
   local label="$2"
   local log="$log_dir/$label.log"
 
+  adb logcat -c || true
   if ./gradlew :macrobenchmark:connectedBenchmarkAndroidTest \
     "-Pandroid.testInstrumentationRunnerArguments.class=$benchmark_class#startupNoCompilation" \
     "-Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.output.enable=true" \
-    --stacktrace --console=plain >"$log" 2>&1; then
+    --info --stacktrace --console=plain >"$log" 2>&1; then
     cat "$log"
-    # AndroidX writes JSON under the target app's external media directory; pull it explicitly
-    # because connectedBenchmarkAndroidTest does not reliably copy additional files on CI.
-    local device_results
+    if ! collect_benchmark_diagnostics "$label" "$benchmark_class"; then
+      local instrumentation_report
+      instrumentation_report=$(cat "$log_dir/$label-instrumentation.txt" 2>/dev/null || true)
+      instrumentation_report=${instrumentation_report//'%'/'%25'}
+      instrumentation_report=${instrumentation_report//$'\r'/'%0D'}
+      instrumentation_report=${instrumentation_report//$'\n'/'%0A'}
+      echo "::error title=$label-instrumentation-result-missing::$instrumentation_report"
+      return 1
+    fi
+    # Prefer Gradle's runner-managed copies, then pull the device media files as a fallback.
+    local device_results host_results index=0 host_file
+    host_results=$(find macrobenchmark/build/outputs -type f -name '*-benchmarkData.json' -print 2>/dev/null || true)
+    while IFS= read -r host_file; do
+      [[ -n $host_file ]] || continue
+      cp "$host_file" "$log_dir/$label-host-$index-benchmarkData.json"
+      index=$((index + 1))
+    done <<< "$host_results"
     device_results=$(adb shell 'find /sdcard/Android/media -type f -name "*-benchmarkData.json" -print' | tr -d '\r' || true)
-    if [[ -z $device_results ]]; then
+    if [[ -z $device_results && -z $host_results ]]; then
       local device_files benchmark_logs
-      device_files=$(adb shell 'find /sdcard/Android/media -type f -print 2>&1' | tail -n 80 || true)
-      benchmark_logs=$(adb logcat -d -s Benchmark:D | tail -n 80 || true)
-      local diagnostic="No benchmarkData JSON found. Device files: $device_files. Benchmark log: $benchmark_logs"
+      device_files=$(cat "$log_dir/$label-device-media-tree.txt" "$log_dir/$label-host-output-files.txt" 2>/dev/null | tail -n 120 || true)
+      benchmark_logs=$(cat "$log_dir/$label-device.log" 2>/dev/null | tail -n 80 || true)
+      local diagnostic="Instrumentation passed but no benchmarkData JSON was found. Collected file lists and device logs are in the startup benchmark artifact. Device and host files: $device_files. Benchmark log: $benchmark_logs"
       diagnostic=${diagnostic//$'\r'/}
       diagnostic=${diagnostic//'%'/'%25'}
       diagnostic=${diagnostic//$'\n'/'%0A'}
@@ -58,6 +90,7 @@ run_benchmark() {
     fi
   else
     local status=$?
+    collect_benchmark_diagnostics "$label" "$benchmark_class" || true
     if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
       echo "Startup benchmark $label failed (exit $status). Full Gradle output is in the benchmark artifact." >> "$GITHUB_STEP_SUMMARY"
     fi
