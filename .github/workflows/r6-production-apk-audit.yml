@@ -20,8 +20,10 @@ on:
         default: r6
         type: string
 
+# GitHub exposes draft-release metadata/assets only to tokens with write access;
+# this workflow uses that token exclusively for GET requests and never publishes.
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: r6-production-apk-audit-${{ github.event.pull_request.number || inputs.tag }}
