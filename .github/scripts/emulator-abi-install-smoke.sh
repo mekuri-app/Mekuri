@@ -38,7 +38,7 @@ for variant in "$@"; do
     stage="installing $variant APK"
     adb install "$apk" || fail "adb install rejected ${apk}"
     stage="launching $variant APK"
-    adb shell monkey -p app.mekka -c android.intent.category.LAUNCHER 1
+    adb shell monkey -p app.mekka -c android.intent.category.LAUNCHER 1 || fail "launcher command failed for ${variant}"
     stage="checking $variant process after cold launch"
     sleep 5
     pid=$(adb shell pidof app.mekka | tr -d '\r')
