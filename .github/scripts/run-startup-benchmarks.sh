@@ -16,8 +16,20 @@ run_benchmark() {
     "-Pandroid.testInstrumentationRunnerArguments.class=$benchmark_class#startupNoCompilation" \
     --stacktrace --console=plain >"$log" 2>&1; then
     cat "$log"
+    # AndroidX writes JSON to the target app's external media directory; pull it explicitly
+    # because connectedBenchmarkAndroidTest does not reliably copy additional files on CI.
+    local device_results="/sdcard/Android/media/app.mekka.benchmark/app.mekka.benchmark-benchmarkData.json"
+    if ! adb pull "$device_results" "$log_dir/$label-benchmarkData.json"; then
+      local device_files
+      device_files=$(adb shell "find /sdcard/Android/media/app.mekka.benchmark -maxdepth 2 -type f -print 2>&1" || true)
+      device_files=${device_files//$'\r'/}
+      device_files=${device_files//'%'/'%25'}
+      device_files=${device_files//$'\n'/'%0A'}
+      echo "::error title=$label-benchmark-data-missing::Could not pull $device_results. Device files: $device_files"
+      return 1
+    fi
     python3 .github/scripts/summarize_startup_benchmarks.py \
-      --root macrobenchmark/build/outputs \
+      --root "$log_dir" \
       --class-name "$benchmark_class" \
       --label "$label" \
       --json-output "$log_dir/$label-results.json" \
