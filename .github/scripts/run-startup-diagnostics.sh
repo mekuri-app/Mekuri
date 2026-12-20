@@ -87,7 +87,7 @@ run_launch() {
 
   adb shell dumpsys meminfo "$package" > "$run_dir/meminfo.txt" 2>&1 || true
   adb shell dumpsys gfxinfo "$package" > "$run_dir/gfxinfo.txt" 2>&1 || true
-  grep -E 'Displayed app\.mekka\.dev/|Fully drawn app\.mekka\.dev/|Mekuri\.MainInterfaceReady|ANR in |Input dispatching timed out|FATAL EXCEPTION' \
+  grep -E 'Displayed app\.mekka\.dev/|Fully drawn app\.mekka\.dev/|Mekuri\.MainInterfaceReady|Mekuri\.Migration\.(StepComplete|WaitComplete)|ANR in |Input dispatching timed out|FATAL EXCEPTION' \
     "$run_dir/logcat.txt" > "$run_dir/startup-events.txt" || true
   printf 'launch_exit=%s\nready=%s\nstress_taps=%s\n' "$launch_status" "$ready" "$stress_taps" > "$run_dir/outcome.txt"
 

@@ -12,6 +12,24 @@ from pathlib import Path
 
 
 DURATION = re.compile(r"\+(?:(\d+)s)?(?:(\d+)ms)?")
+SUMMARY_METRICS = (
+    "am_total_time_ms",
+    "am_wait_time_ms",
+    "displayed_ms",
+    "fully_drawn_ms",
+    "main_interface_ready_ms",
+    "migration_await_ms",
+    "migration_step_count",
+    "migration_duration_ms",
+    "total_pss_kb",
+    "total_rss_kb",
+    "total_frames",
+    "janky_frames",
+    "frame_p50_ms",
+    "frame_p90_ms",
+    "frame_p95_ms",
+    "frame_p99_ms",
+)
 
 
 def duration_ms(value: str) -> int | None:
@@ -49,6 +67,13 @@ def parse_run(path: Path) -> dict:
             fully_drawn = duration_ms(line)
     status_match = re.search(r"^Status:\s*(\S+)", start, re.MULTILINE)
     launch_state_match = re.search(r"^LaunchState:\s*(\S+)", start, re.MULTILINE)
+    migration_steps = [
+        {"version": version, "duration_ms": int(duration)}
+        for version, duration in re.findall(
+            r"Mekuri\.Migration\.StepComplete version=([-\d.]+) durationMs=(\d+)",
+            logcat,
+        )
+    ]
     return {
         "sample": path.name,
         "status": status_match.group(1) if status_match else None,
@@ -58,6 +83,10 @@ def parse_run(path: Path) -> dict:
         "displayed_ms": displayed,
         "fully_drawn_ms": fully_drawn,
         "main_interface_ready_ms": ready - started if ready is not None and started is not None else None,
+        "migration_await_ms": read_int(r"Mekuri\.Migration\.WaitComplete durationMs=(\d+)", logcat),
+        "migration_steps": migration_steps,
+        "migration_step_count": len(migration_steps),
+        "migration_duration_ms": sum(step["duration_ms"] for step in migration_steps),
         "total_pss_kb": read_int(r"^\s*TOTAL\s+PSS:\s*([\d,]+)", meminfo),
         "total_rss_kb": read_int(r"^\s*TOTAL\s+RSS:\s*([\d,]+)", meminfo),
         "total_frames": read_int(r"^\s*Total frames rendered:\s*(\d+)", gfxinfo),
@@ -102,6 +131,9 @@ def github_notice(label: str, samples: list[dict]) -> str:
         ("Displayed", "displayed_ms", "ms"),
         ("Fully drawn", "fully_drawn_ms", "ms"),
         ("Interface-ready proxy", "main_interface_ready_ms", "ms"),
+        ("Migration await", "migration_await_ms", "ms"),
+        ("Migration steps", "migration_step_count", ""),
+        ("Migration wall time", "migration_duration_ms", "ms"),
         ("PSS", "total_pss_kb", "KB"),
         ("Janky frames", "janky_frames", ""),
         ("Frame p95", "frame_p95_ms", "ms"),
@@ -119,6 +151,9 @@ def markdown_section(title: str, samples: list[dict]) -> list[str]:
         ("ActivityManager first Displayed frame", "displayed_ms"),
         ("Platform fully-drawn report", "fully_drawn_ms"),
         ("Mekuri main-interface-ready marker (proxy, not input-latency proof)", "main_interface_ready_ms"),
+        ("Migration await wall time (ms)", "migration_await_ms"),
+        ("Migration steps run", "migration_step_count"),
+        ("Migration wall time summed across steps (ms)", "migration_duration_ms"),
         ("Total PSS", "total_pss_kb"),
         ("Total RSS", "total_rss_kb"),
         ("Rendered frames in sample", "total_frames"),
@@ -163,8 +198,11 @@ def main() -> int:
         "home_resumes": resume,
         "rapid_tap_stress": stress,
         "summaries": {
-            "cold_process_launches": {metric: summarize(cold, metric) for metric in ("am_total_time_ms", "am_wait_time_ms", "displayed_ms", "fully_drawn_ms", "main_interface_ready_ms", "total_pss_kb", "total_rss_kb", "total_frames", "janky_frames", "frame_p50_ms", "frame_p90_ms", "frame_p95_ms", "frame_p99_ms")},
-            "home_resumes": {metric: summarize(resume, metric) for metric in ("am_total_time_ms", "am_wait_time_ms", "displayed_ms", "fully_drawn_ms", "main_interface_ready_ms", "total_pss_kb", "total_rss_kb", "total_frames", "janky_frames", "frame_p50_ms", "frame_p90_ms", "frame_p95_ms", "frame_p99_ms")},
+            "initial_launch_after_ci_install": {
+                metric: summarize(initial, metric) for metric in SUMMARY_METRICS
+            },
+            "cold_process_launches": {metric: summarize(cold, metric) for metric in SUMMARY_METRICS},
+            "home_resumes": {metric: summarize(resume, metric) for metric in SUMMARY_METRICS},
         },
         "fatal_or_anr_detected": any(run["fatal_or_anr"] for run in runs),
     }

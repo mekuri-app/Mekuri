@@ -26,7 +26,10 @@ class StartupDiagnosticsSummaryTest(unittest.TestCase):
             (run / "logcat.txt").write_text(
                 "Displayed app.mekka.dev/eu.kanade.MainActivity: +1s100ms\n"
                 "Fully drawn app.mekka.dev/eu.kanade.MainActivity: +1s800ms\n"
-                "I/Mekuri: Mekuri.MainInterfaceReady uptimeMs=11800\n",
+                "I/Mekuri: Mekuri.MainInterfaceReady uptimeMs=11800\n"
+                "I/Mekuri: Mekuri.Migration.StepComplete version=4.0 durationMs=25\n"
+                "I/Mekuri: Mekuri.Migration.StepComplete version=7.0 durationMs=35\n"
+                "I/Mekuri: Mekuri.Migration.WaitComplete durationMs=75\n",
                 encoding="utf-8",
             )
             (run / "meminfo.txt").write_text(" TOTAL PSS: 123,456\n TOTAL RSS: 234,567\n", encoding="utf-8")
@@ -45,6 +48,13 @@ class StartupDiagnosticsSummaryTest(unittest.TestCase):
         self.assertEqual(1100, result["displayed_ms"])
         self.assertEqual(1800, result["fully_drawn_ms"])
         self.assertEqual(1800, result["main_interface_ready_ms"])
+        self.assertEqual(
+            [{"version": "4.0", "duration_ms": 25}, {"version": "7.0", "duration_ms": 35}],
+            result["migration_steps"],
+        )
+        self.assertEqual(75, result["migration_await_ms"])
+        self.assertEqual(2, result["migration_step_count"])
+        self.assertEqual(60, result["migration_duration_ms"])
         self.assertEqual(123456, result["total_pss_kb"])
         self.assertEqual(234567, result["total_rss_kb"])
         self.assertEqual(3, result["janky_frames"])
@@ -148,6 +158,10 @@ class StartupDiagnosticsSummaryTest(unittest.TestCase):
         self.assertEqual(["COLD"], [run["launch_state"] for run in report["cold_process_launches"]])
         self.assertEqual(["HOT"], [run["launch_state"] for run in report["home_resumes"]])
         self.assertEqual(["initial-launch"], [run["sample"] for run in report["initial_launch_after_ci_install"]])
+        self.assertEqual(
+            0,
+            report["summaries"]["initial_launch_after_ci_install"]["migration_duration_ms"]["median"],
+        )
         self.assertIn("not presented as a Macrobenchmark warm launch", markdown)
         self.assertIn("not a guaranteed fresh-data install", markdown)
 
