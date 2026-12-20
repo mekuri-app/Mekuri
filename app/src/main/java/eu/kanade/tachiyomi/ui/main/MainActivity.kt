@@ -87,6 +87,10 @@ import eu.kanade.tachiyomi.data.SyncStatus
 import eu.kanade.tachiyomi.data.backup.create.BackupCreateJob
 import eu.kanade.tachiyomi.data.cache.ChapterCache
 import eu.kanade.tachiyomi.data.coil.MangaCoverMetadata
+// KMK -->
+import eu.kanade.tachiyomi.diagnostics.DiagnosticRecorder
+import eu.kanade.tachiyomi.core.security.PrivacyPreferences
+// KMK <--
 import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
 import eu.kanade.tachiyomi.data.download.DownloadCache
 import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
@@ -103,6 +107,9 @@ import eu.kanade.tachiyomi.ui.home.HomeScreen
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import eu.kanade.tachiyomi.ui.more.NewUpdateScreen
 import eu.kanade.tachiyomi.ui.more.OnboardingScreen
+// KMK -->
+import eu.kanade.presentation.more.onboarding.DiagnosticsConsentDialog
+// KMK <--
 import eu.kanade.tachiyomi.ui.more.WhatsNewScreen
 import eu.kanade.tachiyomi.util.system.dpToPx
 import eu.kanade.tachiyomi.util.system.isDebugBuildType
@@ -117,6 +124,9 @@ import exh.eh.EHentaiUpdateWorker
 import exh.log.DebugModeOverlay
 import exh.source.ExhPreferences
 import kotlinx.coroutines.Dispatchers
+// KMK -->
+import kotlinx.coroutines.delay
+// KMK <--
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -173,6 +183,10 @@ class MainActivity : BaseActivity() {
     // To be checked by splash screen. If true then splash screen will be removed.
     private var startupTraceOpen = false
 
+    // KMK -->
+    private var readyForDiagnostics by mutableStateOf(false)
+    // KMK <--
+
     var ready = false
         set(value) {
             if (value && !field) {
@@ -186,8 +200,14 @@ class MainActivity : BaseActivity() {
                 logcat(LogPriority.INFO) {
                     "Mekuri.MainInterfaceReady uptimeMs=${SystemClock.elapsedRealtime()}"
                 }
+                // KMK -->
+                DiagnosticRecorder.record("INFO", "main_activity", "startup", "main_interface_ready")
+                // KMK <--
             }
             field = value
+            // KMK -->
+            readyForDiagnostics = value
+            // KMK <--
         }
 
     private var navigator: Navigator? = null
@@ -270,6 +290,12 @@ class MainActivity : BaseActivity() {
 
         setComposeContent {
             val context = LocalContext.current
+            // KMK -->
+            val diagnosticsPreferences = remember { Injekt.get<PrivacyPreferences>() }
+            val diagnosticsConsent by diagnosticsPreferences.diagnosticsConsent.collectAsState()
+            val onboardingComplete by preferences.shownOnboardingFlow.collectAsState()
+            var showDiagnosticsConsent by rememberSaveable { mutableStateOf(false) }
+            // KMK <--
 
             var incognito by remember { mutableStateOf(getIncognitoState.await(null)) }
             val downloadOnly by preferences.downloadedOnly.collectAsState()
@@ -329,6 +355,21 @@ class MainActivity : BaseActivity() {
                 )
             }
             previewLastVersion.set(previewCurrentVersion)
+            // KMK <--
+
+            // KMK -->
+            LaunchedEffect(readyForDiagnostics, onboardingComplete, diagnosticsConsent, showChangelog, isCheckingWhatsNew, runExhConfigureDialog) {
+                if (
+                    readyForDiagnostics && onboardingComplete &&
+                    diagnosticsConsent == PrivacyPreferences.CONSENT_UNDECIDED &&
+                    !showChangelog && !isCheckingWhatsNew && !runExhConfigureDialog
+                ) {
+                    delay(500)
+                    showDiagnosticsConsent = true
+                } else {
+                    showDiagnosticsConsent = false
+                }
+            }
             // KMK <--
 
             Navigator(
@@ -514,6 +555,31 @@ class MainActivity : BaseActivity() {
             // SY -->
             ConfigureExhDialog(run = runExhConfigureDialog, onRunning = { runExhConfigureDialog = false })
             // SY <--
+
+            // KMK -->
+            if (showDiagnosticsConsent) {
+                DiagnosticsConsentDialog(
+                    onDismissRequest = {
+                        diagnosticsPreferences.diagnosticsConsent.set(PrivacyPreferences.CONSENT_DECLINED)
+                        diagnosticsPreferences.diagnosticsEnabled.set(false)
+                        DiagnosticRecorder.setEnabled(false)
+                        showDiagnosticsConsent = false
+                    },
+                    onAllow = {
+                        diagnosticsPreferences.diagnosticsConsent.set(PrivacyPreferences.CONSENT_ALLOWED)
+                        diagnosticsPreferences.diagnosticsEnabled.set(true)
+                        DiagnosticRecorder.setEnabled(true)
+                        showDiagnosticsConsent = false
+                    },
+                    onDecline = {
+                        diagnosticsPreferences.diagnosticsConsent.set(PrivacyPreferences.CONSENT_DECLINED)
+                        diagnosticsPreferences.diagnosticsEnabled.set(false)
+                        DiagnosticRecorder.setEnabled(false)
+                        showDiagnosticsConsent = false
+                    },
+                )
+            }
+            // KMK <--
         }
 
         // KMK -->

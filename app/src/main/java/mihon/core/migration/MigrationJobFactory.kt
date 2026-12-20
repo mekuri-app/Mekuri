@@ -1,5 +1,8 @@
 package mihon.core.migration
 
+// KMK -->
+import eu.kanade.tachiyomi.diagnostics.DiagnosticRecorder
+// KMK <--
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -32,6 +35,14 @@ class MigrationJobFactory(
                             logcat {
                                 "Mekuri.Migration.StepComplete version=${migration.version} durationMs=$durationMs"
                             }
+                            // KMK -->
+                            DiagnosticRecorder.record(
+                                "INFO",
+                                "database_migration",
+                                "migration_step",
+                                "migration_step_completed version=${migration.version} duration_ms=$durationMs",
+                            )
+                            // KMK <--
                         }
                     }
                 } else {

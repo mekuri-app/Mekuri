@@ -44,6 +44,26 @@ class ForkConfigurationTest(unittest.TestCase):
         root = ET.parse(ROOT / "app/src/main/res/values/strings.xml").getroot()
         self.assertEqual(root.find("string[@name='app_name']").text, "Mekuri")
 
+    def test_diagnostics_are_opt_in_private_and_manual_reports_are_explicit(self):
+        privacy = self.text("core/common/src/main/kotlin/eu/kanade/tachiyomi/core/security/PrivacyPreferences.kt")
+        recorder = self.text("app/src/main/java/eu/kanade/tachiyomi/diagnostics/DiagnosticRecorder.kt")
+        network_listener = self.text("core/common/src/main/kotlin/eu/kanade/tachiyomi/network/DiagnosticNetworkEventListener.kt")
+        report = self.text("app/src/main/java/eu/kanade/tachiyomi/diagnostics/DiagnosticReportGenerator.kt")
+        consent_dialog = self.text("app/src/main/java/eu/kanade/presentation/more/onboarding/DiagnosticsConsentDialog.kt")
+        settings = self.text("app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsDiagnosticsScreen.kt")
+        self.assertIn('getBoolean("mekuri_diagnostics_enabled", false)', privacy)
+        self.assertIn("CONSENT_UNDECIDED = 0", privacy)
+        self.assertIn("events.clear()", recorder)
+        self.assertIn('deleteRecursively()', recorder)
+        self.assertIn('if (!enabled || !isCategoryEnabled', recorder)
+        self.assertIn("call.isCanceled", network_listener)
+        self.assertNotIn("request.url", network_listener)
+        self.assertNotIn("response.request.url", network_listener)
+        self.assertIn("getHistoricalProcessExitReasons", report)
+        self.assertIn("diagnostics_consent_details", consent_dialog)
+        self.assertIn("diagnostics_report_generate", settings)
+        self.assertIn("diagnostics_upload_unconfigured", settings)
+
     def test_startup_trace_marks_main_thread_migration_wait_and_ready_state(self):
         migrator = self.text("app/src/main/java/mihon/core/migration/Migrator.kt")
         activity = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/main/MainActivity.kt")

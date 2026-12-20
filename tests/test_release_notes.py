@@ -36,10 +36,19 @@ class ReleaseNotesTest(unittest.TestCase):
         self.assertIn("cancellable buffered I/O", notes)
         self.assertIn("compare/r5...r6", notes)
 
-    def test_readme_release_process_targets_r6(self):
+    def test_r7_release_notes_cover_opt_in_diagnostics_without_auto_upload_claims(self):
+        with patch.object(release_notes, "git", return_value="r1\nr2\nr3\nr4\nr5\nr6"):
+            with patch.object(release_notes.subprocess, "run") as run:
+                run.return_value.returncode = 0
+                notes = release_notes.notes("r7")
+        self.assertIn("explicit, persistent diagnostics-consent", notes)
+        self.assertIn("report uploads remain unconfigured", notes)
+        self.assertIn("compare/r6...r7", notes)
+
+    def test_readme_release_process_targets_r7(self):
         readme = (SCRIPT.parents[2] / "README.md").read_text(encoding="utf-8")
-        self.assertIn("run the workflow with tag `r6`", readme)
-        self.assertIn("`r6` builds as `0.1.6`", readme)
+        self.assertIn("run the workflow with tag `r7`", readme)
+        self.assertIn("`r7` builds as `0.1.7`", readme)
         self.assertNotIn("After R5 changes are merged", readme)
 
     def test_missing_release_section_is_rejected(self):

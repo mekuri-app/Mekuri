@@ -55,6 +55,9 @@ import eu.kanade.tachiyomi.data.coil.PagePreviewKeyer
 import eu.kanade.tachiyomi.data.coil.TachiyomiImageDecoder
 import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
 import eu.kanade.tachiyomi.data.notification.Notifications
+// KMK -->
+import eu.kanade.tachiyomi.diagnostics.DiagnosticRecorder
+// KMK <--
 import eu.kanade.tachiyomi.data.sync.SyncDataJob
 import eu.kanade.tachiyomi.di.AppModule
 import eu.kanade.tachiyomi.di.PreferenceModule
@@ -149,6 +152,47 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         // SY <--
 
         setupExhLogging() // EXH logging
+        // KMK -->
+        DiagnosticRecorder.initialize(applicationContext, privacyPreferences.diagnosticsEnabled.get())
+        DiagnosticRecorder.setCategories(
+            crashes = privacyPreferences.diagnosticCrashReports.get(),
+            errors = privacyPreferences.diagnosticErrorReports.get(),
+            performance = privacyPreferences.diagnosticPerformanceReports.get(),
+        )
+        DiagnosticRecorder.record("INFO", "application", "lifecycle", "application_initialization_started")
+        val diagnosticsScope = ProcessLifecycleOwner.get().lifecycleScope
+        privacyPreferences.diagnosticsEnabled.changes()
+            .onEach(DiagnosticRecorder::setEnabled)
+            .launchIn(diagnosticsScope)
+        privacyPreferences.diagnosticCrashReports.changes()
+            .onEach { crashes ->
+                DiagnosticRecorder.setCategories(
+                    crashes = crashes,
+                    errors = privacyPreferences.diagnosticErrorReports.get(),
+                    performance = privacyPreferences.diagnosticPerformanceReports.get(),
+                )
+            }
+            .launchIn(diagnosticsScope)
+        privacyPreferences.diagnosticErrorReports.changes()
+            .onEach { errors ->
+                DiagnosticRecorder.setCategories(
+                    crashes = privacyPreferences.diagnosticCrashReports.get(),
+                    errors = errors,
+                    performance = privacyPreferences.diagnosticPerformanceReports.get(),
+                )
+            }
+            .launchIn(diagnosticsScope)
+        privacyPreferences.diagnosticPerformanceReports.changes()
+            .onEach { performance ->
+                DiagnosticRecorder.setCategories(
+                    crashes = privacyPreferences.diagnosticCrashReports.get(),
+                    errors = privacyPreferences.diagnosticErrorReports.get(),
+                    performance = performance,
+                )
+            }
+            .launchIn(diagnosticsScope)
+        // KMK <--
+
         if (!LogcatLogger.isInstalled) {
             val minLogPriority = when {
                 // KMK -->
@@ -241,6 +285,9 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         }
 
         initializeMigrator()
+        // KMK -->
+        DiagnosticRecorder.record("INFO", "application", "lifecycle", "application_initialization_completed")
+        // KMK <--
         Trace.endSection()
     }
 

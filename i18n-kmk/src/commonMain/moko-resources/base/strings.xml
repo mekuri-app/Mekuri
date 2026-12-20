@@ -373,4 +373,41 @@
     <string name="custom_source_detail_detection_failed">Detail page analysis failed.</string>
     <string name="custom_source_chapter_detection_failed">Chapter list analysis failed.</string>
     <string name="custom_source_reader_detection_failed">Reader page analysis failed.</string>
+
+    <!-- Diagnostic reporting -->
+    <string name="pref_category_diagnostics">Privacy &amp; diagnostics</string>
+    <string name="pref_diagnostics_enabled">Send diagnostics</string>
+    <string name="pref_diagnostics_enabled_summary">Keep a small, private history of Mekuri technical events on this device. Nothing is uploaded automatically.</string>
+    <string name="pref_diagnostics_crashes">Record crash details</string>
+    <string name="pref_diagnostics_errors">Record technical errors</string>
+    <string name="pref_diagnostics_performance">Record startup and performance events</string>
+    <string name="diagnostics_consent_title">Help improve Mekuri</string>
+    <string name="diagnostics_consent_message">Allow Mekuri to keep sanitized technical events on this device to help investigate crashes, errors, startup and performance problems. Reports can include app logs, exception type and stack frames, phone model, Android version, memory and network state. No report is sent unless you choose to share it. You can change this anytime in Settings.</string>
+    <string name="diagnostics_consent_learn_more">What is collected?</string>
+    <string name="diagnostics_consent_details">Automatically collected diagnostics never include manga or chapter titles, reading history, library contents, account credentials, cookies, URLs, search terms, location, device identifiers, or other apps’ logs. Diagnostic history stays in Mekuri’s private app storage and is deleted when you turn diagnostics off. A written description is only included if you type it. Review a manual report before sharing; no report is uploaded automatically.</string>
+    <string name="diagnostics_allow">Allow diagnostics</string>
+    <string name="diagnostics_deny">Don’t allow</string>
+    <string name="diagnostics_view_details">View diagnostic privacy details</string>
+    <string name="diagnostics_report_generate">Generate a diagnostic report</string>
+    <string name="diagnostics_report_generate_summary">Preview sanitized app, device, network and recent diagnostic details before sharing.</string>
+    <string name="diagnostics_report_category">Issue category</string>
+    <string name="diagnostics_report_description">What happened? (optional)</string>
+    <string name="diagnostics_report_description_hint">Avoid manga titles, account details, URLs, or other personal information.</string>
+    <string name="diagnostics_report_create">Build preview</string>
+    <string name="diagnostics_report_preview">Diagnostic report preview</string>
+    <string name="diagnostics_report_copy">Copy</string>
+    <string name="diagnostics_report_share">Share or export</string>
+    <string name="diagnostics_report_copied">Diagnostic report copied</string>
+    <string name="diagnostics_report_failed">Could not generate or share the report. Try again.</string>
+    <string name="diagnostics_report_shared">Choose an app to share or save the report.</string>
+    <string name="diagnostics_upload_unconfigured">Private report submission is not configured for this build. Review and share a report manually instead.</string>
+    <string name="diagnostics_category_crash">Crash or unexpected close</string>
+    <string name="diagnostics_category_freeze">Freeze or ANR</string>
+    <string name="diagnostics_category_performance">Slow or unresponsive</string>
+    <string name="diagnostics_category_startup">Startup</string>
+    <string name="diagnostics_category_reader">Reader or image loading</string>
+    <string name="diagnostics_category_tracking">Tracking provider</string>
+    <string name="diagnostics_category_extension">Extension</string>
+    <string name="diagnostics_category_download">Download or installation</string>
+    <string name="diagnostics_category_other">Other</string>
 </resources>

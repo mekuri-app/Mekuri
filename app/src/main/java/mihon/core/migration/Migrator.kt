@@ -1,6 +1,9 @@
 package mihon.core.migration
 
 import android.os.Build
+// KMK -->
+import eu.kanade.tachiyomi.diagnostics.DiagnosticRecorder
+// KMK <--
 import android.os.Trace
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -59,6 +62,14 @@ object Migrator {
         } finally {
             val durationMs = (System.nanoTime() - startedAtNanos) / 1_000_000
             logcat { "Mekuri.Migration.WaitComplete durationMs=$durationMs" }
+            // KMK -->
+            DiagnosticRecorder.record(
+                "INFO",
+                "database_migration",
+                "migration_wait",
+                "migration_wait_completed duration_ms=$durationMs",
+            )
+            // KMK <--
             Trace.endSection()
         }
     }

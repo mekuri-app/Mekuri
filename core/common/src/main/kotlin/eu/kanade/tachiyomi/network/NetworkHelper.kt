@@ -27,6 +27,9 @@ import kotlin.random.Random
 /* SY --> */ open /* SY <-- */ class NetworkHelper(
     private val context: Context,
     private val preferences: NetworkPreferences,
+    // KMK -->
+    private val diagnosticNetworkReporter: DiagnosticNetworkReporter = NoopDiagnosticNetworkReporter,
+    // KMK <--
 ) {
 
     /* SY --> */ open /* SY <-- */val cookieJar = AndroidCookieJar()
@@ -43,6 +46,9 @@ import kotlin.random.Random
     ): OkHttpClient.Builder = run {
         val builder = OkHttpClient.Builder()
             .cookieJar(cookieJar)
+            // KMK -->
+            .eventListenerFactory { DiagnosticNetworkEventListener(diagnosticNetworkReporter) }
+            // KMK <--
             // KMK -->
             .connectTimeout(connectTimeout, TimeUnit.SECONDS)
             .readTimeout(readTimeout, TimeUnit.SECONDS)
