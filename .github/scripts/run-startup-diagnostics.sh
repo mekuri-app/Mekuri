@@ -147,7 +147,7 @@ done
 # Rapid taps target the empty center of a fresh CI library while launch is in progress.
 run_launch rapid-tap-stress cold true
 
-python3 .github/scripts/summarize_startup_diagnostics.py \
+MEKURI_EMIT_GITHUB_NOTICES=1 python3 .github/scripts/summarize_startup_diagnostics.py \
   --root "$output_dir" \
   --json-output "$output_dir/startup-summary.json" \
   --markdown-output "$output_dir/startup-summary.md"

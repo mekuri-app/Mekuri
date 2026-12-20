@@ -197,7 +197,7 @@ def main() -> int:
     args.markdown_output.parent.mkdir(parents=True, exist_ok=True)
     args.markdown_output.write_text("\n".join(lines), encoding="utf-8")
     print("\n".join(lines))
-    if os.environ.get("GITHUB_ACTIONS") == "true":
+    if os.environ.get("MEKURI_EMIT_GITHUB_NOTICES") == "1":
         for label, samples in (
             ("Initial launch after CI install", initial),
             ("Cold process launches", cold),
