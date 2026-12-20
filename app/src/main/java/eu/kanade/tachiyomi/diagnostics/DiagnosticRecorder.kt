@@ -32,9 +32,13 @@ object DiagnosticRecorder : DiagnosticNetworkReporter {
     }
 
     @Volatile private var applicationContext: Context? = null
+
     @Volatile private var enabled = false
+
     @Volatile private var crashReportsEnabled = true
+
     @Volatile private var errorReportsEnabled = true
+
     @Volatile private var performanceReportsEnabled = true
 
     val isEnabled: Boolean get() = enabled
