@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
 
 # KMK -->
 repo_root="${GITHUB_WORKSPACE:-$(git rev-parse --show-toplevel)}"
@@ -65,10 +65,14 @@ journey_test_class="eu.kanade.tachiyomi.ui.PerformanceJourneyTest"
 pull_journey_result() {
   local version="$1"
   local remote="/sdcard/Android/data/app.mekka.dev/files/r8-performance/library-journey.json"
-  adb pull "$remote" "$journey_root/$version/library-journey.json"
+  local destination="$journey_root/$version/library-journey.json"
+  echo "Pulling $version populated-library journey metrics from $remote"
+  adb pull "$remote" "$destination"
+  [[ -s $destination ]] || { echo "Missing or empty $version journey metrics: $destination" >&2; return 1; }
 }
 
 adb uninstall app.mekka.dev >/dev/null 2>&1 || true
+echo "Running the populated-library journey against R7 ($r7_sha)"
 (
   cd "$r7_worktree"
   ./gradlew :app:connectedDebugAndroidTest \
@@ -93,6 +97,7 @@ run_diagnostics() {
 }
 
 run_diagnostics r7 "$r7_apk"
+echo "Running R8 instrumentation regressions and the populated-library journey ($r8_sha)"
 ./gradlew :app:connectedDebugAndroidTest --console=plain --stacktrace
 pull_journey_result r8
 run_diagnostics r8 "$candidate_apk"
