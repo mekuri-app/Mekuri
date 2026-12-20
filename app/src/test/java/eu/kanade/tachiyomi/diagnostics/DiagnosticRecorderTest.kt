@@ -41,8 +41,6 @@ class DiagnosticRecorderTest {
 
         val event = DiagnosticRecorder.snapshot().last()
         event.message shouldBe "request <url> <email>"
-        event.message shouldNotContain "private.example"
-        event.message shouldNotContain "secret"
     }
 
     @Test
