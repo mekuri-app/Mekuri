@@ -6,12 +6,12 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import eu.kanade.tachiyomi.util.system.ImageUtil
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import tachiyomi.core.common.util.system.ImageUtil
 
 @RunWith(AndroidJUnit4::class)
 class DoublePageMergeMemoryTest {
