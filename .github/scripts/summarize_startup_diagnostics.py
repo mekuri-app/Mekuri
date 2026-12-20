@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import statistics
 from pathlib import Path
@@ -85,6 +86,30 @@ def summarize(samples: list[dict], metric: str) -> dict:
         "max": max(numbers) if numbers else None,
         "population_stdev": round(statistics.pstdev(numbers), 2) if len(numbers) > 1 else 0 if numbers else None,
     }
+
+
+def annotation_metric(samples: list[dict], metric: str, unit: str = "") -> str:
+    result = summarize(samples, metric)
+    if result["n"] == 0:
+        return "n/a (n=0)"
+    return f"{result['median']:g}{unit} (n={result['n']})"
+
+
+def github_notice(label: str, samples: list[dict]) -> str:
+    metrics = (
+        ("AM TotalTime", "am_total_time_ms", "ms"),
+        ("AM WaitTime", "am_wait_time_ms", "ms"),
+        ("Displayed", "displayed_ms", "ms"),
+        ("Fully drawn", "fully_drawn_ms", "ms"),
+        ("Interface-ready proxy", "main_interface_ready_ms", "ms"),
+        ("PSS", "total_pss_kb", "KB"),
+        ("Janky frames", "janky_frames", ""),
+        ("Frame p95", "frame_p95_ms", "ms"),
+        ("Frame p99", "frame_p99_ms", "ms"),
+    )
+    values = [f"{name}={annotation_metric(samples, metric, unit)}" for name, metric, unit in metrics]
+    fatal_count = sum(sample["fatal_or_anr"] for sample in samples)
+    return f"samples={len(samples)}; " + "; ".join(values) + f"; crash/ANR samples={fatal_count}"
 
 
 def markdown_section(title: str, samples: list[dict]) -> list[str]:
@@ -172,6 +197,14 @@ def main() -> int:
     args.markdown_output.parent.mkdir(parents=True, exist_ok=True)
     args.markdown_output.write_text("\n".join(lines), encoding="utf-8")
     print("\n".join(lines))
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        for label, samples in (
+            ("Initial launch after CI install", initial),
+            ("Cold process launches", cold),
+            ("HOME resumes (not Macrobenchmark warm launches)", resume),
+            ("Rapid-tap stress", stress),
+        ):
+            print(f"::notice title=Startup diagnostics: {label}::{github_notice(label, samples)}")
     return 1 if report["fatal_or_anr_detected"] else 0
 
 

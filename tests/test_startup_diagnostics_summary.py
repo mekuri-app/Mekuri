@@ -66,6 +66,44 @@ class StartupDiagnosticsSummaryTest(unittest.TestCase):
         self.assertEqual(200, result["max"])
         self.assertEqual([("cold-01", 100), ("cold-02", 120), ("cold-03", 200)], result["samples"])
 
+    def test_github_notice_exposes_compact_medians_and_missing_sample_counts(self):
+        samples = [
+            {
+                "sample": "cold-01",
+                "am_total_time_ms": 800,
+                "am_wait_time_ms": 820,
+                "displayed_ms": 700,
+                "fully_drawn_ms": 1200,
+                "main_interface_ready_ms": 900,
+                "total_pss_kb": 120000,
+                "janky_frames": 5,
+                "frame_p95_ms": 24,
+                "frame_p99_ms": 40,
+                "fatal_or_anr": False,
+            },
+            {
+                "sample": "cold-02",
+                "am_total_time_ms": 1000,
+                "am_wait_time_ms": 1020,
+                "displayed_ms": None,
+                "fully_drawn_ms": 1400,
+                "main_interface_ready_ms": 1100,
+                "total_pss_kb": 140000,
+                "janky_frames": 7,
+                "frame_p95_ms": None,
+                "frame_p99_ms": None,
+                "fatal_or_anr": True,
+            },
+        ]
+
+        notice = SUMMARY.github_notice("Cold process launches", samples)
+
+        self.assertIn("samples=2", notice)
+        self.assertIn("AM TotalTime=900ms (n=2)", notice)
+        self.assertIn("Displayed=700ms (n=1)", notice)
+        self.assertIn("Frame p95=24ms (n=1)", notice)
+        self.assertIn("crash/ANR samples=1", notice)
+
     def test_report_keeps_resume_samples_separate_from_cold_launches(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
