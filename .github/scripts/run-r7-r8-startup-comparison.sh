@@ -18,6 +18,8 @@ cleanup() {
 trap cleanup EXIT
 
 mkdir -p "$comparison_root"
+exec > >(tee "$comparison_root/comparison.log") 2>&1
+trap 'status=$?; echo "::error title=R7-R8-comparison::Failure at script line $LINENO (exit $status); see comparison.log and retained artifacts"; exit "$status"' ERR
 
 # Run the image lifecycle regression tests once against the candidate source on the emulator.
 ./gradlew :app:connectedDebugAndroidTest --console=plain
