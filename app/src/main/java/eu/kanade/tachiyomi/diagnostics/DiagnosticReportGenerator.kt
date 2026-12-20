@@ -18,7 +18,10 @@ import java.time.Instant
 
 // KMK -->
 object DiagnosticReportGenerator {
-    private val json = Json { prettyPrint = true; encodeDefaults = true }
+    private val json = Json {
+        prettyPrint = true
+        encodeDefaults = true
+    }
 
     fun generate(
         context: Context,

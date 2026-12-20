@@ -41,7 +41,7 @@ internal class DiagnosticNetworkEventListener(
     }
 
     override fun callFailed(call: Call, ioe: IOException) {
-        if (call.isCanceled) return
+        if (call.isCanceled()) return
         val causes = generateSequence<Throwable>(ioe) { it.cause }.take(8).toList()
         val category = when {
             causes.any { it is UnknownHostException } -> "dns_failure"

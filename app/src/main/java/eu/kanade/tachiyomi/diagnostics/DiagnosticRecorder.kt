@@ -28,7 +28,10 @@ object DiagnosticRecorder : DiagnosticNetworkReporter {
     private val executor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "mekuri-diagnostics").apply { isDaemon = true }
     }
-    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
 
     @Volatile private var applicationContext: Context? = null
     @Volatile private var enabled = false
