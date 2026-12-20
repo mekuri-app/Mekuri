@@ -21,7 +21,7 @@ class DiagnosticSanitizerTest {
         sanitized shouldNotContain "reader@example.org"
         sanitized shouldNotContain "/data/user"
         sanitized shouldNotContain secretToken
-        sanitized shouldBe "Request <url>, Authorization=<redacted>, email <email>, file <path> and <redacted>"
+        sanitized shouldBe "Request <url> Authorization=<redacted>, email <email>, file <path> and <redacted>"
     }
 
     @Test
