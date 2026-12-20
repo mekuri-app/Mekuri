@@ -1,6 +1,5 @@
 package mihon.core.migration
 
-import android.os.SystemClock
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -23,13 +22,13 @@ class MigrationJobFactory(
                     }
                     async(start = CoroutineStart.UNDISPATCHED) {
                         val prev = acc.await()
-                        val startedAt = SystemClock.elapsedRealtime()
+                        val startedAtNanos = System.nanoTime()
                         try {
                             traceMigration("Mekuri.Migration.Step.${migration.version}") {
                                 migration(migrationContext) || prev
                             }
                         } finally {
-                            val durationMs = SystemClock.elapsedRealtime() - startedAt
+                            val durationMs = (System.nanoTime() - startedAtNanos) / 1_000_000
                             logcat {
                                 "Mekuri.Migration.StepComplete version=${migration.version} durationMs=$durationMs"
                             }

@@ -1,7 +1,6 @@
 package mihon.core.migration
 
 import android.os.Build
-import android.os.SystemClock
 import android.os.Trace
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -52,13 +51,13 @@ object Migrator {
 
     fun awaitAndRelease(): Boolean {
         Trace.beginSection("Mekuri.Migration.await")
-        val startedAt = SystemClock.elapsedRealtime()
+        val startedAtNanos = System.nanoTime()
         return try {
             runBlocking {
                 await().also { release() }
             }
         } finally {
-            val durationMs = SystemClock.elapsedRealtime() - startedAt
+            val durationMs = (System.nanoTime() - startedAtNanos) / 1_000_000
             logcat { "Mekuri.Migration.WaitComplete durationMs=$durationMs" }
             Trace.endSection()
         }
