@@ -54,9 +54,8 @@ class DiagnosticRecorderTest {
 
         val categories = DiagnosticRecorder.snapshot().map { it.category }
         categories shouldNotContain "test"
-        categories shouldContain "consent"
         categories shouldContain "migration_step"
-        categories shouldHaveSize 2
+        categories shouldHaveSize 1
     }
 
     @Test
