@@ -115,7 +115,17 @@ adb logcat -c
 trace_dir="$runs_dir/atrace-cold"
 mkdir -p "$trace_dir"
 trace_started=false
-if adb shell atrace --async_start -b 32768 am wm gfx view sched freq idle > "$trace_dir/atrace-start.txt" 2>&1; then
+atrace_categories_file="$trace_dir/atrace-categories.txt"
+adb shell atrace --list_categories > "$atrace_categories_file" 2>&1 || true
+requested_atrace_categories=(am wm gfx view app input sched freq idle binder_driver dalvik disk database)
+selected_atrace_categories=()
+for category in "${requested_atrace_categories[@]}"; do
+  if awk -v category="$category" '$1 == category { found = 1 } END { exit !found }' "$atrace_categories_file"; then
+    selected_atrace_categories+=("$category")
+  fi
+done
+printf '%s\n' "${selected_atrace_categories[@]}" > "$trace_dir/atrace-selected-categories.txt"
+if ((${#selected_atrace_categories[@]} > 0)) && adb shell atrace --async_start -b 32768 "${selected_atrace_categories[@]}" > "$trace_dir/atrace-start.txt" 2>&1; then
   trace_started=true
 fi
 run_launch atrace-cold cold

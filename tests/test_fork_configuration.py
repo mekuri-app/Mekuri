@@ -526,6 +526,8 @@ class ForkConfigurationTest(unittest.TestCase):
         self.assertNotIn('script: bash "$GITHUB_WORKSPACE/.github/scripts/run-startup-benchmarks.sh"', workflow)
         diagnostics_script = self.text(".github/scripts/run-startup-diagnostics.sh")
         self.assertIn("adb shell am start -W", diagnostics_script)
+        self.assertIn("atrace --list_categories", diagnostics_script)
+        self.assertIn("app input sched freq idle binder_driver dalvik disk database", diagnostics_script)
         self.assertIn("atrace --async_start", diagnostics_script)
         self.assertIn("dumpsys meminfo", diagnostics_script)
         self.assertIn("dumpsys gfxinfo", diagnostics_script)
