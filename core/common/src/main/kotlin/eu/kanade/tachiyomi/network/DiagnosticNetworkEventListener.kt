@@ -5,8 +5,8 @@ import okhttp3.EventListener
 import okhttp3.Response
 import java.io.IOException
 import java.io.InterruptedIOException
-import java.net.UnknownHostException
 import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import javax.net.ssl.SSLException
 
 // KMK -->
@@ -53,7 +53,9 @@ internal class DiagnosticNetworkEventListener(
     }
 
     private fun report(category: String, statusCode: Int?) {
-        val elapsedMs = if (startedAtNanos == 0L) 0L else {
+        val elapsedMs = if (startedAtNanos == 0L) {
+            0L
+        } else {
             ((System.nanoTime() - startedAtNanos) / 1_000_000).coerceAtLeast(0)
         }
         runCatching { reporter.onNetworkIssue(category, statusCode, elapsedMs) }
