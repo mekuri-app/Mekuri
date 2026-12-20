@@ -119,51 +119,66 @@ class PerformanceJourneyTest {
                 val phaseTimings = JSONObject()
                 val start = android.os.SystemClock.elapsedRealtimeNanos()
                 val x = device.displayWidth / 2
-                phaseTimings.put("library_scroll_ms", measureElapsed {
-                    repeat(7) {
-                        device.swipe(x, device.displayHeight * 4 / 5, x, device.displayHeight / 4, 18)
-                    }
-                    repeat(9) {
-                        device.swipe(x, device.displayHeight / 4, x, device.displayHeight * 4 / 5, 18)
-                    }
-                    device.waitForIdle()
-                })
+                phaseTimings.put(
+                    "library_scroll_ms",
+                    measureElapsed {
+                        repeat(7) {
+                            device.swipe(x, device.displayHeight * 4 / 5, x, device.displayHeight / 4, 18)
+                        }
+                        repeat(9) {
+                            device.swipe(x, device.displayHeight / 4, x, device.displayHeight * 4 / 5, 18)
+                        }
+                        device.waitForIdle()
+                    },
+                )
 
-                phaseTimings.put("details_ms", measureElapsed {
-                    val firstTitle = waitForText(device, "$TITLE_PREFIX000")
-                    firstTitle.click()
-                    assertTrue("Manga details did not open", waitForText(device, "$TITLE_PREFIX000").exists())
-                    device.swipe(x, device.displayHeight * 4 / 5, x, device.displayHeight / 3, 16)
-                    device.pressBack()
-                    device.waitForIdle()
-                })
-
-                phaseTimings.put("navigation_ms", measureElapsed {
-                    tapTab(device, "Updates")
-                    tapTab(device, "Browse")
-                    tapTab(device, "More")
-                    tapTab(device, "Library")
-                    repeat(4) {
+                phaseTimings.put(
+                    "details_ms",
+                    measureElapsed {
+                        val firstTitle = waitForText(device, "$TITLE_PREFIX000")
+                        firstTitle.click()
+                        assertTrue("Manga details did not open", waitForText(device, "$TITLE_PREFIX000").exists())
                         device.swipe(x, device.displayHeight * 4 / 5, x, device.displayHeight / 3, 16)
-                    }
-                    device.waitForIdle()
-                })
+                        device.pressBack()
+                        device.waitForIdle()
+                    },
+                )
 
-                phaseTimings.put("background_resume_ms", measureElapsed {
-                    device.pressHome()
-                    val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-                    assertTrue("Launcher activity was not found", launchIntent != null)
-                    launchIntent!!.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                    context.startActivity(launchIntent)
-                    device.waitForIdle()
-                    waitForFixture(device)
-                })
+                phaseTimings.put(
+                    "navigation_ms",
+                    measureElapsed {
+                        tapTab(device, "Updates")
+                        tapTab(device, "Browse")
+                        tapTab(device, "More")
+                        tapTab(device, "Library")
+                        repeat(4) {
+                            device.swipe(x, device.displayHeight * 4 / 5, x, device.displayHeight / 3, 16)
+                        }
+                        device.waitForIdle()
+                    },
+                )
 
-                phaseTimings.put("activity_recreation_ms", measureElapsed {
-                    scenario.recreate()
-                    device.waitForIdle()
-                    assertTrue("Library state was lost after recreation", waitForFixture(device).exists())
-                })
+                phaseTimings.put(
+                    "background_resume_ms",
+                    measureElapsed {
+                        device.pressHome()
+                        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+                        assertTrue("Launcher activity was not found", launchIntent != null)
+                        launchIntent!!.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        context.startActivity(launchIntent)
+                        device.waitForIdle()
+                        waitForFixture(device)
+                    },
+                )
+
+                phaseTimings.put(
+                    "activity_recreation_ms",
+                    measureElapsed {
+                        scenario.recreate()
+                        device.waitForIdle()
+                        assertTrue("Library state was lost after recreation", waitForFixture(device).exists())
+                    },
+                )
                 flushFrameCallbacks(handlerThread)
                 val elapsedMs = (android.os.SystemClock.elapsedRealtimeNanos() - start) / 1_000_000
                 val durations = synchronized(frameDurationsNs) { frameDurationsNs.toList().sorted() }
@@ -179,7 +194,11 @@ class PerformanceJourneyTest {
                     .put("frames_over_refresh_budget", durations.count { it > frameBudgetNs })
                     .put(
                         "frames_over_refresh_budget_percent",
-                        if (durations.isEmpty()) null else durations.count { it > frameBudgetNs } * 100.0 / durations.size,
+                        if (durations.isEmpty()) {
+                            null
+                        } else {
+                            durations.count { it > frameBudgetNs } * 100.0 / durations.size
+                        },
                     )
                     .put("frame_p50_ms", percentileMs(durations, 0.50))
                     .put("frame_p90_ms", percentileMs(durations, 0.90))
