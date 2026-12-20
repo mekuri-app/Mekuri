@@ -31,20 +31,53 @@ report_failure() {
 }
 trap report_failure ERR
 
-# Run the image lifecycle regression tests once against the candidate source on the emulator.
-./gradlew :app:connectedDebugAndroidTest --console=plain --stacktrace
+journey_root="$comparison_root/populated-library-journey"
+mkdir -p "$journey_root/r7" "$journey_root/r8"
+
+# Build the candidate before installing either version; run identical fixture code on both APKs.
 ./gradlew :app:assembleDebug --console=plain
 candidate_apk="app/build/outputs/apk/debug/app-x86_64-debug.apk"
 [[ -f $candidate_apk ]] || { echo "Missing R8 debug APK: $candidate_apk" >&2; exit 1; }
 
-# Build the exact merged R7 source revision using this runner's SDK and Gradle environment.
+# Build the exact merged R7 source revision and add only the shared test harness to its test source set.
 git worktree add --detach "$r7_worktree" "$r7_sha"
+mkdir -p "$r7_worktree/app/src/androidTest/java/eu/kanade/tachiyomi/ui"
+cp app/src/androidTest/java/eu/kanade/tachiyomi/ui/PerformanceJourneyTest.kt \
+  "$r7_worktree/app/src/androidTest/java/eu/kanade/tachiyomi/ui/PerformanceJourneyTest.kt"
+python3 - "$r7_worktree/app/build.gradle.kts" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+text = path.read_text(encoding="utf-8")
+needle = "    testRuntimeOnly(libs.junit.platform.launcher)\n"
+addition = (
+    needle
+    + "    androidTestImplementation(libs.androidx.test.junit)\n"
+    + "    androidTestImplementation(libs.androidx.test.uiautomator)\n"
+)
+if needle not in text:
+    raise SystemExit("Could not add the shared journey test dependencies to the R7 worktree")
+path.write_text(text.replace(needle, addition, 1), encoding="utf-8")
+PY
+
+journey_test_class="eu.kanade.tachiyomi.ui.PerformanceJourneyTest"
+pull_journey_result() {
+  local version="$1"
+  local remote="/sdcard/Android/data/app.mekka.dev/files/r8-performance/library-journey.json"
+  adb pull "$remote" "$journey_root/$version/library-journey.json"
+}
+
+adb uninstall app.mekka.dev >/dev/null 2>&1 || true
 (
   cd "$r7_worktree"
-  ./gradlew :app:assembleDebug --console=plain
+  ./gradlew :app:connectedDebugAndroidTest \
+    "-Pandroid.testInstrumentationRunnerArguments.class=$journey_test_class" \
+    --console=plain --stacktrace
 )
+pull_journey_result r7
 r7_apk="$r7_worktree/app/build/outputs/apk/debug/app-x86_64-debug.apk"
-[[ -f $r7_apk ]] || { echo "Missing R7 debug APK: $r7_apk" >&2; exit 1; }
+[[ -f $r7_apk ]] || { echo "Missing R7 debug APK after connected test: $r7_apk" >&2; exit 1; }
 
 run_diagnostics() {
   local version="$1"
@@ -60,8 +93,17 @@ run_diagnostics() {
 }
 
 run_diagnostics r7 "$r7_apk"
+./gradlew :app:connectedDebugAndroidTest --console=plain --stacktrace
+pull_journey_result r8
 run_diagnostics r8 "$candidate_apk"
 
+python3 .github/scripts/compare_populated_journey.py \
+  --baseline "$journey_root/r7/library-journey.json" \
+  --candidate "$journey_root/r8/library-journey.json" \
+  --baseline-sha "$r7_sha" \
+  --candidate-sha "$r8_sha" \
+  --json-output "$journey_root/comparison.json" \
+  --markdown-output "$journey_root/comparison.md"
 python3 .github/scripts/compare_startup_diagnostics.py \
   --baseline "$comparison_root/r7/startup-summary.json" \
   --candidate "$comparison_root/r8/startup-summary.json" \
@@ -71,6 +113,7 @@ python3 .github/scripts/compare_startup_diagnostics.py \
   --markdown-output "$comparison_root/comparison.md"
 
 if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
+  cat "$journey_root/comparison.md" >> "$GITHUB_STEP_SUMMARY"
   cat "$comparison_root/comparison.md" >> "$GITHUB_STEP_SUMMARY"
 fi
 # KMK <--

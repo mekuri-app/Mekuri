@@ -1,0 +1,64 @@
+"""Tests for reporting Android frame and memory diagnostics from populated journeys."""
+
+import importlib.util
+import unittest
+from pathlib import Path
+
+SCRIPT = Path(__file__).resolve().parents[1] / ".github/scripts/compare_populated_journey.py"
+SPEC = importlib.util.spec_from_file_location("compare_populated_journey", SCRIPT)
+comparison = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(comparison)
+
+
+class PopulatedJourneyComparisonTest(unittest.TestCase):
+    def sample(self, p95, pss, refresh_rate=60.0):
+        return {
+            "scenario": "populated_library_scroll",
+            "fixture_manga_count": 160,
+            "fixture_chapter_count": 2240,
+            "refresh_rate_hz": refresh_rate,
+            "frame_count": 100,
+            "frame_p50_ms": 8.0,
+            "frame_p95_ms": p95,
+            "frame_p99_ms": None,
+            "phase_timings_ms": {
+                "library_scroll_ms": 1000,
+                "details_ms": 500,
+                "navigation_ms": 1500,
+                "background_resume_ms": 800,
+                "activity_recreation_ms": 700,
+            },
+            "frames_over_refresh_budget_percent": 10.0,
+            "process_pss_kb": pss,
+            "native_heap_allocated_bytes": 1000,
+            "elapsed_ms": 8000,
+        }
+
+    def test_compares_frame_and_memory_metrics_without_inventing_missing_values(self):
+        result = comparison.compare(self.sample(20.0, 10000), self.sample(18.0, 11000))
+        self.assertTrue(result["same_refresh_rate"])
+        self.assertEqual(result["metrics"]["frame_p95_ms"]["r8_vs_r7_percent"], -10.0)
+        self.assertEqual(result["metrics"]["process_pss_kb"]["r8_vs_r7_percent"], 10.0)
+        self.assertEqual(result["metrics"]["phase_navigation_ms"]["r8_vs_r7_percent"], 0.0)
+        self.assertIsNone(result["metrics"]["frame_p99_ms"]["r8_vs_r7_percent"])
+        self.assertTrue(result["same_workload"])
+
+    def test_report_marks_different_fixtures_as_incomparable(self):
+        baseline = self.sample(20.0, 10000)
+        candidate = self.sample(18.0, 11000)
+        candidate["fixture_manga_count"] = 159
+        result = comparison.compare(baseline, candidate)
+        self.assertFalse(result["same_workload"])
+
+    def test_report_explains_refresh_budget_and_memory_snapshot_limits(self):
+        result = comparison.compare(self.sample(20.0, 10000), self.sample(18.0, 11000))
+        markdown = comparison.render(result, "r7-sha", "r8-sha")
+        self.assertIn("not a physical-device or statistically powered result", markdown)
+        self.assertIn("end-to-end UI Automator action durations", markdown)
+        self.assertIn("not Android's full FrameTimeline jank classification", markdown)
+        self.assertIn("not peak memory", markdown)
+        self.assertIn("R7 commit: `r7-sha`", markdown)
+
+
+if __name__ == "__main__":
+    unittest.main()

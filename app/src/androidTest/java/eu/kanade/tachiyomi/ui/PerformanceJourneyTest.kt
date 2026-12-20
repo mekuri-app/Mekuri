@@ -1,0 +1,272 @@
+package eu.kanade.tachiyomi.ui
+
+// KMK -->
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.os.Debug
+import android.os.Handler
+import android.os.HandlerThread
+import android.view.FrameMetrics
+import android.view.Window
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiSelector
+import eu.kanade.domain.base.BasePreferences
+import eu.kanade.tachiyomi.core.security.PrivacyPreferences
+import eu.kanade.tachiyomi.ui.main.MainActivity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.chapter.repository.ChapterRepository
+import tachiyomi.domain.library.model.LibrarySort
+import tachiyomi.domain.library.service.LibraryPreferences
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.repository.MangaRepository
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+import java.io.File
+import java.util.Collections
+import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.math.ceil
+
+@RunWith(AndroidJUnit4::class)
+class PerformanceJourneyTest {
+
+    @Test
+    fun populatedLibraryScrollDetailsNavigationAndResume() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val mangaRepository = Injekt.get<MangaRepository>()
+        val chapterRepository = Injekt.get<ChapterRepository>()
+        val basePreferences = Injekt.get<BasePreferences>()
+        val privacyPreferences = Injekt.get<PrivacyPreferences>()
+        val libraryPreferences = Injekt.get<LibraryPreferences>()
+        val previousOnboarding = basePreferences.shownOnboardingFlow.get()
+        val previousConsent = privacyPreferences.diagnosticsConsent.get()
+        val previousLibrarySorting = libraryPreferences.sortingMode.get()
+        val runId = UUID.randomUUID().toString()
+        val fixtureFiles = mutableListOf<File>()
+        var fixtureIds = emptyList<Long>()
+
+        basePreferences.shownOnboardingFlow.set(true)
+        privacyPreferences.diagnosticsConsent.set(PrivacyPreferences.CONSENT_DECLINED)
+        libraryPreferences.sortingMode.set(LibrarySort.default)
+
+        try {
+            val coverUrls = createCoverFixtures(context.cacheDir, runId, fixtureFiles)
+            val fixtureManga = runBlocking(Dispatchers.IO) {
+                val manga = List(MANGA_COUNT) { index ->
+                    Manga.create().copy(
+                        source = FIXTURE_SOURCE_ID,
+                        url = "r8-perf-fixture://$runId/manga/$index",
+                        favorite = true,
+                        dateAdded = System.currentTimeMillis() + index,
+                        ogTitle = "$TITLE_PREFIX${index.toString().padStart(3, '0')}",
+                        ogThumbnailUrl = coverUrls[index % coverUrls.size],
+                        initialized = true,
+                    )
+                }
+                mangaRepository.insertNetworkManga(manga, updateInfo = false).also { inserted ->
+                    fixtureIds = inserted.map { it.id }
+                    val chapters = inserted.flatMapIndexed { mangaIndex, item ->
+                        List(CHAPTERS_PER_MANGA) { chapterIndex ->
+                            Chapter.create().copy(
+                                mangaId = item.id,
+                                url = "r8-perf-fixture://$runId/chapter/$mangaIndex/$chapterIndex",
+                                name = "Fixture chapter ${chapterIndex.toString().padStart(2, '0')}",
+                                chapterNumber = chapterIndex.toDouble() + 1,
+                                sourceOrder = chapterIndex.toLong(),
+                                dateUpload = System.currentTimeMillis() - chapterIndex * 86_400_000L,
+                            )
+                        }
+                    }
+                    chapterRepository.addAll(chapters)
+                }
+            }
+            assertTrue("Fixture mangas were not inserted", fixtureManga.size == MANGA_COUNT)
+
+            val device = UiDevice.getInstance(instrumentation)
+            val scenario = ActivityScenario.launch(MainActivity::class.java)
+            val handlerThread = HandlerThread("r8-frame-metrics").apply { start() }
+            val frameDurationsNs = Collections.synchronizedList(mutableListOf<Long>())
+            val droppedFrames = intArrayOf(0)
+            val listener = Window.OnFrameMetricsAvailableListener { _, metrics, dropCount ->
+                val duration = metrics.getMetric(FrameMetrics.TOTAL_DURATION)
+                if (duration > 0L) frameDurationsNs += duration
+                synchronized(droppedFrames) { droppedFrames[0] += dropCount }
+            }
+            val refreshRate = FloatArray(1)
+
+            try {
+                scenario.onActivity { activity ->
+                    refreshRate[0] = activity.window.decorView.display?.refreshRate ?: 60f
+                    activity.window.addOnFrameMetricsAvailableListener(listener, Handler(handlerThread.looper))
+                }
+                device.waitForIdle()
+                waitForText(device, "$TITLE_PREFIX000")
+                flushFrameCallbacks(handlerThread)
+                frameDurationsNs.clear()
+                synchronized(droppedFrames) { droppedFrames[0] = 0 }
+
+                val phaseTimings = JSONObject()
+                val start = android.os.SystemClock.elapsedRealtimeNanos()
+                val x = device.displayWidth / 2
+                phaseTimings.put("library_scroll_ms", measureElapsed {
+                    repeat(7) {
+                        device.swipe(x, device.displayHeight * 4 / 5, x, device.displayHeight / 4, 18)
+                    }
+                    repeat(9) {
+                        device.swipe(x, device.displayHeight / 4, x, device.displayHeight * 4 / 5, 18)
+                    }
+                    device.waitForIdle()
+                })
+
+                phaseTimings.put("details_ms", measureElapsed {
+                    val firstTitle = waitForText(device, "$TITLE_PREFIX000")
+                    firstTitle.click()
+                    assertTrue("Manga details did not open", waitForText(device, "$TITLE_PREFIX000").exists())
+                    device.swipe(x, device.displayHeight * 4 / 5, x, device.displayHeight / 3, 16)
+                    device.pressBack()
+                    device.waitForIdle()
+                })
+
+                phaseTimings.put("navigation_ms", measureElapsed {
+                    tapTab(device, "Updates")
+                    tapTab(device, "Browse")
+                    tapTab(device, "More")
+                    tapTab(device, "Library")
+                    repeat(4) {
+                        device.swipe(x, device.displayHeight * 4 / 5, x, device.displayHeight / 3, 16)
+                    }
+                    device.waitForIdle()
+                })
+
+                phaseTimings.put("background_resume_ms", measureElapsed {
+                    device.pressHome()
+                    val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+                    assertTrue("Launcher activity was not found", launchIntent != null)
+                    launchIntent!!.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    context.startActivity(launchIntent)
+                    device.waitForIdle()
+                    waitForFixture(device)
+                })
+
+                phaseTimings.put("activity_recreation_ms", measureElapsed {
+                    scenario.recreate()
+                    device.waitForIdle()
+                    assertTrue("Library state was lost after recreation", waitForFixture(device).exists())
+                })
+                flushFrameCallbacks(handlerThread)
+                val elapsedMs = (android.os.SystemClock.elapsedRealtimeNanos() - start) / 1_000_000
+                val durations = synchronized(frameDurationsNs) { frameDurationsNs.toList().sorted() }
+                assertTrue("No usable Android FrameMetrics were collected", durations.size >= MIN_FRAME_SAMPLES)
+                val frameBudgetNs = (1_000_000_000.0 / refreshRate[0]).toLong()
+                val result = JSONObject()
+                    .put("scenario", "populated_library_scroll_detail_navigation_background_recreate")
+                    .put("phase_timings_ms", phaseTimings)
+                    .put("fixture_manga_count", fixtureManga.size)
+                    .put("fixture_chapter_count", fixtureManga.size * CHAPTERS_PER_MANGA)
+                    .put("refresh_rate_hz", refreshRate[0].toDouble())
+                    .put("frame_count", durations.size)
+                    .put("frames_over_refresh_budget", durations.count { it > frameBudgetNs })
+                    .put(
+                        "frames_over_refresh_budget_percent",
+                        if (durations.isEmpty()) null else durations.count { it > frameBudgetNs } * 100.0 / durations.size,
+                    )
+                    .put("frame_p50_ms", percentileMs(durations, 0.50))
+                    .put("frame_p90_ms", percentileMs(durations, 0.90))
+                    .put("frame_p95_ms", percentileMs(durations, 0.95))
+                    .put("frame_p99_ms", percentileMs(durations, 0.99))
+                    .put("frame_max_ms", durations.lastOrNull()?.div(1_000_000.0))
+                    .put("dropped_frame_callbacks", synchronized(droppedFrames) { droppedFrames[0] })
+                    .put("elapsed_ms", elapsedMs)
+                    .put("process_pss_kb", Debug.getPss())
+                    .put("native_heap_allocated_bytes", Debug.getNativeHeapAllocatedSize())
+                val outputDirectory = File(context.getExternalFilesDir(null), "r8-performance").apply { mkdirs() }
+                File(outputDirectory, "library-journey.json").writeText(result.toString(2))
+            } finally {
+                scenario.onActivity { activity ->
+                    activity.window.removeOnFrameMetricsAvailableListener(listener)
+                }
+                scenario.close()
+                handlerThread.quitSafely()
+            }
+        } finally {
+            runBlocking(Dispatchers.IO) {
+                fixtureIds.forEach { mangaId ->
+                    chapterRepository.getChapterByMangaId(mangaId).map { it.id }
+                        .takeIf { it.isNotEmpty() }
+                        ?.let { chapterRepository.removeChaptersWithIds(it) }
+                    mangaRepository.deleteManga(mangaId)
+                }
+            }
+            fixtureFiles.forEach { it.delete() }
+            basePreferences.shownOnboardingFlow.set(previousOnboarding)
+            privacyPreferences.diagnosticsConsent.set(previousConsent)
+            libraryPreferences.sortingMode.set(previousLibrarySorting)
+        }
+    }
+
+    private fun createCoverFixtures(cacheDir: File, runId: String, output: MutableList<File>): List<String> {
+        return List(COVER_COUNT) { index ->
+            val file = File(cacheDir, "r8-perf-$runId-$index.jpg")
+            val bitmap = Bitmap.createBitmap(360, 540, Bitmap.Config.RGB_565)
+            bitmap.eraseColor(Color.rgb(35 + index * 7 % 180, 50 + index * 11 % 170, 65 + index * 13 % 160))
+            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 86, it) }
+            bitmap.recycle()
+            output += file
+            android.net.Uri.fromFile(file).toString()
+        }
+    }
+
+    private fun waitForText(device: UiDevice, text: String) = device.findObject(UiSelector().text(text)).also {
+        assertTrue("Timed out waiting for accessible text: $text", it.waitForExists(15_000))
+    }
+
+    private fun waitForFixture(device: UiDevice) = device.findObject(UiSelector().textStartsWith(TITLE_PREFIX)).also {
+        assertTrue("Timed out waiting for a visible fixture manga", it.waitForExists(15_000))
+    }
+
+    private fun tapTab(device: UiDevice, title: String) {
+        val tab = device.findObject(UiSelector().text(title))
+        assertTrue("Could not find bottom navigation tab: $title", tab.waitForExists(5_000))
+        tab.click()
+        device.waitForIdle()
+    }
+
+    private fun measureElapsed(block: () -> Unit): Long {
+        val startedAt = android.os.SystemClock.elapsedRealtimeNanos()
+        block()
+        return (android.os.SystemClock.elapsedRealtimeNanos() - startedAt) / 1_000_000
+    }
+
+    private fun flushFrameCallbacks(handlerThread: HandlerThread) {
+        val flushed = CountDownLatch(1)
+        Handler(handlerThread.looper).post { flushed.countDown() }
+        assertTrue("Timed out waiting for frame metric callbacks", flushed.await(5, TimeUnit.SECONDS))
+    }
+
+    private fun percentileMs(values: List<Long>, percentile: Double): Double? {
+        if (values.isEmpty()) return null
+        val index = (ceil(values.size * percentile).toInt() - 1).coerceIn(0, values.lastIndex)
+        return values[index] / 1_000_000.0
+    }
+
+    private companion object {
+        const val MIN_FRAME_SAMPLES = 10
+        const val FIXTURE_SOURCE_ID = 8_880_001L
+        const val MANGA_COUNT = 160
+        const val CHAPTERS_PER_MANGA = 14
+        const val COVER_COUNT = 24
+        const val TITLE_PREFIX = "MEKURI-PERF-MANGA-"
+    }
+}
+// KMK <--
