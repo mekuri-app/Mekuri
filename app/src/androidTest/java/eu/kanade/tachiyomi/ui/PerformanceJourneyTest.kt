@@ -24,6 +24,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.repository.ChapterRepository
+import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.library.model.LibrarySort
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.model.Manga
@@ -52,6 +53,7 @@ class PerformanceJourneyTest {
         val previousOnboarding = basePreferences.shownOnboardingFlow.get()
         val previousConsent = privacyPreferences.diagnosticsConsent.get()
         val previousLibrarySorting = libraryPreferences.sortingMode.get()
+        val previousLibraryDisplayMode = libraryPreferences.displayMode.get()
         val runId = UUID.randomUUID().toString()
         val fixtureFiles = mutableListOf<File>()
         var fixtureIds = emptyList<Long>()
@@ -59,6 +61,7 @@ class PerformanceJourneyTest {
         basePreferences.shownOnboardingFlow.set(true)
         privacyPreferences.diagnosticsConsent.set(PrivacyPreferences.CONSENT_DECLINED)
         libraryPreferences.sortingMode.set(LibrarySort.default)
+        libraryPreferences.displayMode.set(LibraryDisplayMode.CompactGrid)
 
         try {
             val coverUrls = createCoverFixtures(context.cacheDir, runId, fixtureFiles)
@@ -92,6 +95,14 @@ class PerformanceJourneyTest {
                 }
             }
             assertTrue("Fixture mangas were not inserted", fixtureManga.size == MANGA_COUNT)
+            val fixtureTitleSet = fixtureManga.map { it.title }.toSet()
+            val libraryTitles = runBlocking(Dispatchers.IO) {
+                mangaRepository.getLibraryManga().map { it.manga.title }.toSet()
+            }
+            assertTrue(
+                "Inserted fixtures were absent from the library database",
+                libraryTitles.containsAll(fixtureTitleSet),
+            )
 
             val device = UiDevice.getInstance(instrumentation)
             val scenario = ActivityScenario.launch(MainActivity::class.java)
@@ -111,7 +122,7 @@ class PerformanceJourneyTest {
                     activity.window.addOnFrameMetricsAvailableListener(listener, Handler(handlerThread.looper))
                 }
                 device.waitForIdle()
-                waitForText(device, "${TITLE_PREFIX}000")
+                waitForFixture(device)
                 flushFrameCallbacks(handlerThread)
                 frameDurationsNs.clear()
                 synchronized(droppedFrames) { droppedFrames[0] = 0 }
@@ -135,9 +146,10 @@ class PerformanceJourneyTest {
                 phaseTimings.put(
                     "details_ms",
                     measureElapsed {
-                        val firstTitle = waitForText(device, "${TITLE_PREFIX}000")
+                        val firstTitle = waitForFixture(device)
+                        val selectedTitle = firstTitle.text
                         firstTitle.click()
-                        assertTrue("Manga details did not open", waitForText(device, "${TITLE_PREFIX}000").exists())
+                        assertTrue("Manga details did not open", waitForText(device, selectedTitle).exists())
                         device.swipe(x, device.displayHeight * 4 / 5, x, device.displayHeight / 3, 16)
                         device.pressBack()
                         device.waitForIdle()
@@ -231,6 +243,7 @@ class PerformanceJourneyTest {
             basePreferences.shownOnboardingFlow.set(previousOnboarding)
             privacyPreferences.diagnosticsConsent.set(previousConsent)
             libraryPreferences.sortingMode.set(previousLibrarySorting)
+            libraryPreferences.displayMode.set(previousLibraryDisplayMode)
         }
     }
 
@@ -251,7 +264,21 @@ class PerformanceJourneyTest {
     }
 
     private fun waitForFixture(device: UiDevice) = device.findObject(UiSelector().textStartsWith(TITLE_PREFIX)).also {
-        assertTrue("Timed out waiting for a visible fixture manga", it.waitForExists(15_000))
+        if (!it.waitForExists(15_000)) {
+            val hierarchyFile = File(
+                InstrumentationRegistry.getInstrumentation().targetContext.cacheDir,
+                "r8-window-hierarchy.xml",
+            )
+            device.dumpWindowHierarchy(hierarchyFile)
+            val visibleTexts = Regex("""text="([^"]*)"""")
+                .findAll(hierarchyFile.readText())
+                .map { match -> match.groupValues[1] }
+                .filter(String::isNotBlank)
+                .distinct()
+                .take(50)
+                .joinToString(" | ")
+            throw AssertionError("Timed out waiting for a visible fixture manga. Visible text: $visibleTexts")
+        }
     }
 
     private fun tapTab(device: UiDevice, title: String) {
