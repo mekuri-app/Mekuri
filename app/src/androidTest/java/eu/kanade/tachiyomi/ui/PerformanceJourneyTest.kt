@@ -111,7 +111,7 @@ class PerformanceJourneyTest {
                     activity.window.addOnFrameMetricsAvailableListener(listener, Handler(handlerThread.looper))
                 }
                 device.waitForIdle()
-waitForText(device, "${TITLE_PREFIX}000")
+                waitForText(device, "${TITLE_PREFIX}000")
                 flushFrameCallbacks(handlerThread)
                 frameDurationsNs.clear()
                 synchronized(droppedFrames) { droppedFrames[0] = 0 }
