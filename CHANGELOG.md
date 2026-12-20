@@ -5,6 +5,14 @@ upstream history, see [Komikku's changelog](.github/UPSTREAM_CHANGELOG.md).
 
 ## [Unreleased]
 
+## [r8] - 2026-12-16
+
+### Improve
+- Release decoded double-page source and merged bitmaps as soon as the reader has serialized the combined image, reducing retained native pixel memory during page merges and saves.
+
+### Fix
+- Recycle intermediate image bitmaps on both successful and failed double-page merges to avoid holding large native allocations until garbage collection.
+
 ## [r7] - 2026-12-16
 
 ### New

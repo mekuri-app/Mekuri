@@ -4,12 +4,19 @@ set -euo pipefail
 repo_root="${GITHUB_WORKSPACE:-$(git rev-parse --show-toplevel)}"
 cd "$repo_root"
 
-output_dir="macrobenchmark/build/startup-diagnostics"
+# KMK -->
+# Run Android-backed reader image-memory regression tests on this CI emulator before collecting diagnostics.
+if [[ ${MEKURI_SKIP_READER_TESTS:-false} != true ]]; then
+  ./gradlew :app:connectedDebugAndroidTest --console=plain
+fi
+# KMK <--
+
+output_dir="${MEKURI_STARTUP_DIAGNOSTICS_DIR:-macrobenchmark/build/startup-diagnostics}"
 runs_dir="$output_dir/runs"
 mkdir -p "$runs_dir"
 package="app.mekka.dev"
 activity="eu.kanade.tachiyomi.ui.main.MainActivity"
-apk="app/build/outputs/apk/debug/app-x86_64-debug.apk"
+apk="${MEKURI_STARTUP_DIAGNOSTICS_APK:-app/build/outputs/apk/debug/app-x86_64-debug.apk}"
 
 [[ -f $apk ]] || { echo "Missing verified debug APK: $apk" >&2; exit 1; }
 adb install -r "$apk"

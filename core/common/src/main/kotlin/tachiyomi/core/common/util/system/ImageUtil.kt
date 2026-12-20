@@ -758,6 +758,9 @@ object ImageUtil {
     }
 
     // SY -->
+    // KMK -->
+    /** Merges two freshly decoded images and recycles the inputs after encoding. */
+    // KMK <--
     fun mergeBitmaps(
         imageBitmap: Bitmap,
         imageBitmap2: Bitmap,
@@ -773,32 +776,48 @@ object ImageUtil {
 
         val maxHeight = max(height, height2)
 
-        val result = createBitmap(width + width2 + centerMargin, max(height, height2))
-        val canvas = Canvas(result)
-        canvas.drawColor(background)
-        val upperPart = Rect(
-            if (isLTR) 0 else width2 + centerMargin,
-            (maxHeight - height) / 2,
-            (if (isLTR) 0 else width2 + centerMargin) + width,
-            height + (maxHeight - height) / 2,
-        )
+        // KMK -->
+        // These bitmaps are freshly decoded for this one merge. Release their native pixel storage
+        // (and the temporary output bitmap) before returning the encoded bytes to the caller.
+        var result: Bitmap? = null
+        try {
+            val mergedBitmap = createBitmap(width + width2 + centerMargin, max(height, height2))
+            result = mergedBitmap
+            val canvas = Canvas(mergedBitmap)
+            canvas.drawColor(background)
+            val upperPart = Rect(
+                if (isLTR) 0 else width2 + centerMargin,
+                (maxHeight - height) / 2,
+                (if (isLTR) 0 else width2 + centerMargin) + width,
+                height + (maxHeight - height) / 2,
+            )
 
-        canvas.drawBitmap(imageBitmap, imageBitmap.rect, upperPart, null)
-        progressCallback?.invoke(98)
-        val bottomPart = Rect(
-            if (!isLTR) 0 else width + centerMargin,
-            (maxHeight - height2) / 2,
-            (if (!isLTR) 0 else width + centerMargin) + width2,
-            height2 + (maxHeight - height2) / 2,
-        )
+            canvas.drawBitmap(imageBitmap, imageBitmap.rect, upperPart, null)
+            progressCallback?.invoke(98)
+            val bottomPart = Rect(
+                if (!isLTR) 0 else width + centerMargin,
+                (maxHeight - height2) / 2,
+                (if (!isLTR) 0 else width + centerMargin) + width2,
+                height2 + (maxHeight - height2) / 2,
+            )
 
-        canvas.drawBitmap(imageBitmap2, imageBitmap2.rect, bottomPart, null)
-        progressCallback?.invoke(99)
+            canvas.drawBitmap(imageBitmap2, imageBitmap2.rect, bottomPart, null)
+            progressCallback?.invoke(99)
 
-        val output = Buffer()
-        result.compress(Bitmap.CompressFormat.JPEG, 100, output.outputStream())
-        progressCallback?.invoke(100)
-        return output
+            // The canvas has copied both pages, so free their native storage before JPEG compression allocates more.
+            if (!imageBitmap.isRecycled) imageBitmap.recycle()
+            if (imageBitmap2 !== imageBitmap && !imageBitmap2.isRecycled) imageBitmap2.recycle()
+
+            val output = Buffer()
+            mergedBitmap.compress(Bitmap.CompressFormat.JPEG, 100, output.outputStream())
+            progressCallback?.invoke(100)
+            return output
+        } finally {
+            if (!imageBitmap.isRecycled) imageBitmap.recycle()
+            if (imageBitmap2 !== imageBitmap && !imageBitmap2.isRecycled) imageBitmap2.recycle()
+            result?.takeIf { !it.isRecycled }?.recycle()
+        }
+        // KMK <--
     }
 
     private val Bitmap.rect: Rect

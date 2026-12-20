@@ -23,8 +23,8 @@ class ForkConfigurationTest(unittest.TestCase):
             source = self.text(f"macrobenchmark/src/main/java/tachiyomi/macrobenchmark/{name}")
             self.assertIn('packageName = "app.mekka.benchmark"', source)
 
-    def test_r7_version_identity_uses_one_release_number_across_channels(self):
-        self.assertIn("mekkaReleaseNumber=7", self.text("gradle.properties"))
+    def test_r8_version_identity_uses_one_release_number_across_channels(self):
+        self.assertIn("mekkaReleaseNumber=8", self.text("gradle.properties"))
         build_config = self.text("app/build.gradle.kts")
         self.assertIn('versionNameSuffix = "${debug.versionNameSuffix}-benchmark"', build_config)
         self.assertIn('versionNameSuffix = debug.versionNameSuffix', build_config)
@@ -37,8 +37,11 @@ class ForkConfigurationTest(unittest.TestCase):
         self.assertIn("verify-preview-identity.py", ci)
         identity_check = self.text(".github/scripts/verify-preview-identity.py")
         self.assertIn('package_name != "app.mekka.beta"', identity_check)
-        self.assertIn('version_code != "7"', identity_check)
-        self.assertIn('"0.1.7"', identity_check)
+        self.assertIn('version_code != "8"', identity_check)
+        self.assertIn('"0.1.8"', identity_check)
+        changelog = self.text("CHANGELOG.md")
+        self.assertIn("## [r8] - 2026-12-16", changelog)
+        self.assertIn("Beta v${BuildConfig.VERSION_NAME.substringBefore('-')}", about)
 
     def test_app_label(self):
         root = ET.parse(ROOT / "app/src/main/res/values/strings.xml").getroot()
@@ -281,6 +284,19 @@ class ForkConfigurationTest(unittest.TestCase):
         reading_mode = reader.split("fun setMangaReadingMode(readingMode: ReadingMode)", 1)[1].split("/**", 1)[0]
         self.assertIn("viewModelScope.launchIO", reading_mode)
         self.assertNotIn("runBlocking", reading_mode)
+
+    def test_double_page_merge_releases_bitmaps_and_runs_android_regressions(self):
+        image_util = self.text("core/common/src/main/kotlin/tachiyomi/core/common/util/system/ImageUtil.kt")
+        merge = image_util.split("fun mergeBitmaps(", 1)[1].split("// SY <--", 1)[0]
+        self.assertIn("finally", merge)
+        self.assertIn("imageBitmap.recycle()", merge)
+        self.assertIn("imageBitmap2.recycle()", merge)
+        self.assertIn("result?.takeIf", merge)
+        test = self.text("app/src/androidTest/java/eu/kanade/tachiyomi/util/DoublePageMergeMemoryTest.kt")
+        self.assertIn("failedMergeStillRecyclesSourceBitmaps", test)
+        self.assertIn("mergeEncodesImageAndRecyclesAllIntermediateBitmaps", test)
+        diagnostics = self.text(".github/scripts/run-startup-diagnostics.sh")
+        self.assertIn(":app:connectedDebugAndroidTest", diagnostics)
 
     def test_archive_reader_memory_loading_is_lazy_and_scoped(self):
         loader = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/reader/loader/ArchivePageLoader.kt")
@@ -545,10 +561,14 @@ class ForkConfigurationTest(unittest.TestCase):
         self.assertIn("./gradlew assembleDebug", workflow)
         self.assertIn("emulator-startup-smoke.sh", workflow)
         self.assertIn("startup-benchmark:", workflow)
-        self.assertIn("Android 14 startup diagnostics (emulator)", workflow)
-        self.assertIn('script: bash "$GITHUB_WORKSPACE/.github/scripts/run-startup-diagnostics.sh"', workflow)
+        self.assertIn("R7 vs R8 startup diagnostics (Android 14 emulator)", workflow)
+        self.assertIn('script: bash "$GITHUB_WORKSPACE/.github/scripts/run-r7-r8-startup-comparison.sh"', workflow)
         self.assertNotIn('script: bash "$GITHUB_WORKSPACE/.github/scripts/run-startup-benchmarks.sh"', workflow)
         diagnostics_script = self.text(".github/scripts/run-startup-diagnostics.sh")
+        comparison_script = self.text(".github/scripts/run-r7-r8-startup-comparison.sh")
+        self.assertIn("connectedDebugAndroidTest", comparison_script)
+        self.assertIn("git worktree add --detach", comparison_script)
+        self.assertIn("compare_startup_diagnostics.py", comparison_script)
         self.assertIn("adb shell am start -W", diagnostics_script)
         self.assertIn("atrace --list_categories", diagnostics_script)
         self.assertIn("app input sched freq idle binder_driver dalvik disk database", diagnostics_script)

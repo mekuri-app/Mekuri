@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# KMK -->
+repo_root="${GITHUB_WORKSPACE:-$(git rev-parse --show-toplevel)}"
+cd "$repo_root"
+
+# The R7 branch head merged into main; pin it so later main changes cannot silently move the baseline.
+r7_sha="8d82dc34483c329f981aa55f2bb5715469e5046d"
+r8_sha="${GITHUB_SHA:-$(git rev-parse HEAD)}"
+r7_worktree="${RUNNER_TEMP:-/tmp}/mekuri-r7-baseline-${GITHUB_RUN_ID:-local}"
+output_root="macrobenchmark/build/startup-diagnostics"
+comparison_root="$output_root/r7-r8-comparison"
+
+cleanup() {
+  git worktree remove --force "$r7_worktree" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+mkdir -p "$comparison_root"
+
+# Run the image lifecycle regression tests once against the candidate source on the emulator.
+./gradlew :app:connectedDebugAndroidTest --console=plain
+./gradlew :app:assembleDebug --console=plain
+candidate_apk="app/build/outputs/apk/debug/app-x86_64-debug.apk"
+[[ -f $candidate_apk ]] || { echo "Missing R8 debug APK: $candidate_apk" >&2; exit 1; }
+
+# Build the exact merged R7 source revision using this runner's SDK and Gradle environment.
+git worktree add --detach "$r7_worktree" "$r7_sha"
+(
+  cd "$r7_worktree"
+  ./gradlew :app:assembleDebug --console=plain
+)
+r7_apk="$r7_worktree/app/build/outputs/apk/debug/app-x86_64-debug.apk"
+[[ -f $r7_apk ]] || { echo "Missing R7 debug APK: $r7_apk" >&2; exit 1; }
+
+run_diagnostics() {
+  local version="$1"
+  local apk="$2"
+  local output="$comparison_root/$version"
+
+  # Give both versions an empty, equivalent app-data state on the same emulator.
+  adb uninstall app.mekka.dev >/dev/null 2>&1 || true
+  MEKURI_STARTUP_DIAGNOSTICS_APK="$apk" \
+    MEKURI_STARTUP_DIAGNOSTICS_DIR="$output" \
+    MEKURI_SKIP_READER_TESTS=true \
+    bash .github/scripts/run-startup-diagnostics.sh
+}
+
+run_diagnostics r7 "$r7_apk"
+run_diagnostics r8 "$candidate_apk"
+
+python3 .github/scripts/compare_startup_diagnostics.py \
+  --baseline "$comparison_root/r7/startup-summary.json" \
+  --candidate "$comparison_root/r8/startup-summary.json" \
+  --baseline-sha "$r7_sha" \
+  --candidate-sha "$r8_sha" \
+  --json-output "$comparison_root/comparison.json" \
+  --markdown-output "$comparison_root/comparison.md"
+
+if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
+  cat "$comparison_root/comparison.md" >> "$GITHUB_STEP_SUMMARY"
+fi
+# KMK <--
