@@ -22,7 +22,35 @@ exec > >(tee "$comparison_root/comparison.log") 2>&1
 report_failure() {
   local status=$?
   local diagnostic
-  diagnostic="$(tail -n 45 "$comparison_root/comparison.log")"
+  diagnostic="$(tail -n 18 "$comparison_root/comparison.log")"
+  diagnostic+=$'\nAndroid instrumentation test failures:\n'
+  diagnostic+="$(python3 - "$repo_root" "$r7_worktree" <<'PY'
+from pathlib import Path
+import sys
+import xml.etree.ElementTree as ET
+
+for root in (Path(sys.argv[1]) / "app/build", Path(sys.argv[2]) / "app/build"):
+    if not root.exists():
+        continue
+    for result_file in root.rglob("TEST-*.xml"):
+        try:
+            xml = ET.parse(result_file).getroot()
+        except (ET.ParseError, OSError):
+            continue
+        for case in xml.iter("testcase"):
+            failure = case.find("failure")
+            if failure is None:
+                failure = case.find("error")
+            if failure is None:
+                continue
+            message = " ".join((failure.get("message", ""), " ".join(failure.itertext()))).strip()
+            print(f"{case.get('classname', 'test')} > {case.get('name', 'unknown')}: {' '.join(message.split())[:1800]}")
+PY
+)"
+  if command -v adb >/dev/null 2>&1; then
+    diagnostic+=$'\nRecent Android runtime errors:\n'
+    diagnostic+="$(adb logcat -d -s AndroidRuntime:E TestRunner:E 2>/dev/null | tail -n 24 || true)"
+  fi
   diagnostic=${diagnostic//'%'/'%25'}
   diagnostic=${diagnostic//$'\r'/}
   diagnostic=${diagnostic//$'\n'/'%0A'}
