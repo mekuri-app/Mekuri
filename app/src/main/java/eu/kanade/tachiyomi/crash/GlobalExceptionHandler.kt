@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.crash
 
 import android.content.Context
 import android.content.Intent
+import eu.kanade.tachiyomi.diagnostics.DiagnosticRecorder
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
@@ -30,6 +31,9 @@ class GlobalExceptionHandler private constructor(
     }
 
     override fun uncaughtException(thread: Thread, exception: Throwable) {
+        // KMK -->
+        DiagnosticRecorder.recordFatal(exception)
+        // KMK <--
         logcat(priority = LogPriority.ERROR, throwable = exception)
         launchActivity(applicationContext, activityToBeLaunched, exception)
         defaultHandler.uncaughtException(thread, exception)

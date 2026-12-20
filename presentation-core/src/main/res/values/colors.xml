@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="splash">#FFFFFFFF</color>
+    <color name="splash">#FF08090B</color>
 
     <color name="cover_placeholder">#4F888888</color>
 

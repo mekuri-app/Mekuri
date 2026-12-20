@@ -28,6 +28,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import okhttp3.FormBody
 import okhttp3.Headers.Companion.headersOf
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
 import tachiyomi.core.common.util.lang.withIOContext
@@ -106,16 +107,16 @@ class ShikimoriApi(
             else -> throw IllegalArgumentException("Shikimori does not provide this discovery category.")
         }
         val safePage = page.coerceAtLeast(1)
-        val uri = "$API_URL/mangas".toUri().buildUpon()
-            .appendQueryParameter("order", order)
-            .appendQueryParameter("limit", DISCOVERY_PAGE_SIZE.toString())
-            .appendQueryParameter("page", safePage.toString())
+        val url = "$API_URL/mangas".toHttpUrl().newBuilder()
+            .addQueryParameter("order", order)
+            .addQueryParameter("limit", DISCOVERY_PAGE_SIZE.toString())
+            .addQueryParameter("page", safePage.toString())
             .build()
         return withIOContext {
             val response = with(json) {
                 client.newCall(
                     GET(
-                        uri.toString(),
+                        url.toString(),
                         headers = headersOf("User-Agent", "Mekuri/${BuildConfig.VERSION_NAME}"),
                     ),
                 ).awaitSuccess().parseAs<List<SMManga>>()

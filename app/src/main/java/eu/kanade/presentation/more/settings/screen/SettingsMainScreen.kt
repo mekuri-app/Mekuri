@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ChromeReaderMode
+import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.Explore
@@ -239,6 +240,14 @@ object SettingsMainScreen : Screen() {
             icon = Icons.Outlined.Security,
             screen = SettingsSecurityScreen,
         ),
+        // KMK -->
+        Item(
+            titleRes = KMR.strings.pref_category_diagnostics,
+            subtitleRes = KMR.strings.pref_diagnostics_enabled_summary,
+            icon = Icons.Outlined.BugReport,
+            screen = SettingsDiagnosticsScreen,
+        ),
+        // KMK <--
         // SY -->
         Item(
             titleRes = SYMR.strings.pref_category_eh,

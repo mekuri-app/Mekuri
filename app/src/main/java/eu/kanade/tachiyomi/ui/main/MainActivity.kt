@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Looper
 import android.os.SystemClock
+import android.os.Trace
 import android.view.View
 import android.view.ViewTreeObserver
 import android.widget.Toast
@@ -72,6 +73,7 @@ import eu.kanade.presentation.components.IndexingBannerBackgroundColor
 import eu.kanade.presentation.components.RestoringBannerBackgroundColor
 import eu.kanade.presentation.components.SyncingBannerBackgroundColor
 import eu.kanade.presentation.components.UpdatingBannerBackgroundColor
+import eu.kanade.presentation.more.onboarding.DiagnosticsConsentDialog
 import eu.kanade.presentation.more.settings.screen.ConfigureExhDialog
 import eu.kanade.presentation.more.settings.screen.about.AboutScreen.Companion.getReleaseNotes
 import eu.kanade.presentation.more.settings.screen.about.WhatsNewDialog
@@ -80,6 +82,7 @@ import eu.kanade.presentation.more.settings.screen.data.RestoreBackupScreen
 import eu.kanade.presentation.util.AssistContentScreen
 import eu.kanade.presentation.util.DefaultNavigatorScreenTransition
 import eu.kanade.tachiyomi.BuildConfig
+import eu.kanade.tachiyomi.core.security.PrivacyPreferences
 import eu.kanade.tachiyomi.data.BackupRestoreStatus
 import eu.kanade.tachiyomi.data.LibraryUpdateStatus
 import eu.kanade.tachiyomi.data.SyncStatus
@@ -92,6 +95,7 @@ import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.updater.AppUpdateChecker
 import eu.kanade.tachiyomi.data.updater.AppUpdateJob
+import eu.kanade.tachiyomi.diagnostics.DiagnosticRecorder
 import eu.kanade.tachiyomi.extension.api.ExtensionApi
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen
@@ -117,6 +121,7 @@ import exh.log.DebugModeOverlay
 import exh.source.ExhPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
@@ -170,7 +175,34 @@ class MainActivity : BaseActivity() {
     private val getIncognitoState: GetIncognitoState by injectLazy()
 
     // To be checked by splash screen. If true then splash screen will be removed.
+    private var startupTraceOpen = false
+
+    // KMK -->
+    private var readyForDiagnostics by mutableStateOf(false)
+    // KMK <--
+
     var ready = false
+        set(value) {
+            if (value && !field) {
+                if (startupTraceOpen) {
+                    Trace.endSection()
+                    startupTraceOpen = false
+                    reportFullyDrawn()
+                }
+                Trace.beginSection("Mekuri.MainInterfaceReady")
+                Trace.endSection()
+                logcat(LogPriority.INFO) {
+                    "Mekuri.MainInterfaceReady uptimeMs=${SystemClock.elapsedRealtime()}"
+                }
+                // KMK -->
+                DiagnosticRecorder.record("INFO", "main_activity", "startup", "main_interface_ready")
+                // KMK <--
+            }
+            field = value
+            // KMK -->
+            readyForDiagnostics = value
+            // KMK <--
+        }
 
     private var navigator: Navigator? = null
 
@@ -215,6 +247,10 @@ class MainActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val isLaunch = savedInstanceState == null
+        if (isLaunch) {
+            Trace.beginSection("Mekuri.TimeToMainInterfaceReady")
+            startupTraceOpen = true
+        }
 
         // Prevent splash screen showing up on configuration changes
         val splashScreen = if (isLaunch) installSplashScreen() else null
@@ -229,6 +265,10 @@ class MainActivity : BaseActivity() {
 
         // Do not let the launcher create a new activity http://stackoverflow.com/questions/16283079
         if (!isTaskRoot) {
+            if (startupTraceOpen) {
+                Trace.endSection()
+                startupTraceOpen = false
+            }
             finish()
             return
         }
@@ -244,6 +284,12 @@ class MainActivity : BaseActivity() {
 
         setComposeContent {
             val context = LocalContext.current
+            // KMK -->
+            val diagnosticsPreferences = remember { Injekt.get<PrivacyPreferences>() }
+            val diagnosticsConsent by diagnosticsPreferences.diagnosticsConsent.collectAsState()
+            val onboardingComplete by preferences.shownOnboardingFlow.collectAsState()
+            var showDiagnosticsConsent by rememberSaveable { mutableStateOf(false) }
+            // KMK <--
 
             var incognito by remember { mutableStateOf(getIncognitoState.await(null)) }
             val downloadOnly by preferences.downloadedOnly.collectAsState()
@@ -305,6 +351,21 @@ class MainActivity : BaseActivity() {
             previewLastVersion.set(previewCurrentVersion)
             // KMK <--
 
+            // KMK -->
+            LaunchedEffect(readyForDiagnostics, onboardingComplete, diagnosticsConsent, showChangelog, isCheckingWhatsNew, runExhConfigureDialog) {
+                if (
+                    readyForDiagnostics && onboardingComplete &&
+                    diagnosticsConsent == PrivacyPreferences.CONSENT_UNDECIDED &&
+                    !showChangelog && !isCheckingWhatsNew && !runExhConfigureDialog
+                ) {
+                    delay(500)
+                    showDiagnosticsConsent = true
+                } else {
+                    showDiagnosticsConsent = false
+                }
+            }
+            // KMK <--
+
             Navigator(
                 screen = HomeScreen,
                 disposeBehavior = NavigatorDisposeBehavior(disposeNestedNavigators = false, disposeSteps = true),
@@ -314,7 +375,7 @@ class MainActivity : BaseActivity() {
 
                     if (isLaunch) {
                         // Set start screen
-                        handleIntentAction(intent, navigator)
+                        if (!handleIntentAction(intent, navigator)) ready = true
 
                         // Reset Incognito Mode on relaunch
                         preferences.incognitoMode.set(false)
@@ -488,6 +549,31 @@ class MainActivity : BaseActivity() {
             // SY -->
             ConfigureExhDialog(run = runExhConfigureDialog, onRunning = { runExhConfigureDialog = false })
             // SY <--
+
+            // KMK -->
+            if (showDiagnosticsConsent) {
+                DiagnosticsConsentDialog(
+                    onDismissRequest = {
+                        diagnosticsPreferences.diagnosticsConsent.set(PrivacyPreferences.CONSENT_DECLINED)
+                        diagnosticsPreferences.diagnosticsEnabled.set(false)
+                        DiagnosticRecorder.setEnabled(false)
+                        showDiagnosticsConsent = false
+                    },
+                    onAllow = {
+                        diagnosticsPreferences.diagnosticsConsent.set(PrivacyPreferences.CONSENT_ALLOWED)
+                        diagnosticsPreferences.diagnosticsEnabled.set(true)
+                        DiagnosticRecorder.setEnabled(true)
+                        showDiagnosticsConsent = false
+                    },
+                    onDecline = {
+                        diagnosticsPreferences.diagnosticsConsent.set(PrivacyPreferences.CONSENT_DECLINED)
+                        diagnosticsPreferences.diagnosticsEnabled.set(false)
+                        DiagnosticRecorder.setEnabled(false)
+                        showDiagnosticsConsent = false
+                    },
+                )
+            }
+            // KMK <--
         }
 
         // KMK -->
@@ -665,13 +751,13 @@ class MainActivity : BaseActivity() {
     }
 
     /**
-     * Transitions the launch screen into the configured startup surface, then reveals the ready screen.
-     * On pre-Android 12 devices, system bars are transparent so the transition covers the full display.
+     * Custom legacy splash transition. Android 12+ uses the platform exit so its first-frame timing is not extended.
+     * On pre-Android 12 devices, transparent system bars let the configured background cover the display.
      */
     @Suppress("Deprecation")
     private fun setSplashScreenExitAnimation(splashScreen: SplashScreen?) {
+        if (splashScreen == null || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) return
         val root = findViewById<View>(android.R.id.content)
-        if (splashScreen == null) return
         val uiPreferences: UiPreferences = Injekt.get()
         val brandColor = when (uiPreferences.splashAppearance.get()) {
             SplashAppearance.AUTO -> if (uiPreferences.appTheme.get() == AppTheme.CUSTOM) {
@@ -689,16 +775,15 @@ class MainActivity : BaseActivity() {
             SplashAppearance.CUSTOM -> uiPreferences.splashColor.get()
         }
 
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-            window.statusBarColor = Color.TRANSPARENT
-            window.navigationBarColor = Color.TRANSPARENT
-        }
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
 
         splashScreen.setOnExitAnimationListener { splashProvider ->
             splashProvider.iconView.translationY = 0F
-            splashProvider.view.setBackgroundColor(Color.WHITE)
+            val launchColor = Color.rgb(8, 9, 11)
+            splashProvider.view.setBackgroundColor(launchColor)
 
-            val backgroundAnim = ValueAnimator.ofArgb(Color.WHITE, brandColor).apply {
+            val backgroundAnim = ValueAnimator.ofArgb(launchColor, brandColor).apply {
                 interpolator = FastOutSlowInInterpolator()
                 duration = SPLASH_BRAND_TRANSITION_DURATION
                 addUpdateListener { animator ->
@@ -837,9 +922,9 @@ class MainActivity : BaseActivity() {
 
 // Splash screen
 // KMK -->
-private const val SPLASH_EXIT_ANIM_DURATION = 600L // ms
-private const val SPLASH_BRAND_TRANSITION_DURATION = 420L // ms
-private const val SPLASH_FADE_DURATION = 180L // ms
+private const val SPLASH_EXIT_ANIM_DURATION = 200L // ms
+private const val SPLASH_BRAND_TRANSITION_DURATION = 200L // ms
+private const val SPLASH_FADE_DURATION = 150L // ms
 // KMK <--
 
 // KMK -->

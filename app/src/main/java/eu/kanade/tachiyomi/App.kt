@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.BitmapFactory
 import android.os.Build
+import android.os.Trace
 import android.webkit.WebView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.DefaultLifecycleObserver
@@ -58,6 +59,7 @@ import eu.kanade.tachiyomi.data.sync.SyncDataJob
 import eu.kanade.tachiyomi.di.AppModule
 import eu.kanade.tachiyomi.di.PreferenceModule
 import eu.kanade.tachiyomi.di.SYPreferenceModule
+import eu.kanade.tachiyomi.diagnostics.DiagnosticRecorder
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.ui.base.delegate.SecureActivityDelegate
 import eu.kanade.tachiyomi.util.CrashLogUtil
@@ -110,6 +112,7 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
 
     @SuppressLint("LaunchActivityFromNotification")
     override fun onCreate() {
+        Trace.beginSection("Mekuri.Application.onCreate")
         super<Application>.onCreate()
         patchInjekt()
         TelemetryConfig.init(
@@ -147,6 +150,47 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         // SY <--
 
         setupExhLogging() // EXH logging
+        // KMK -->
+        DiagnosticRecorder.initialize(applicationContext, privacyPreferences.diagnosticsEnabled.get())
+        DiagnosticRecorder.setCategories(
+            crashes = privacyPreferences.diagnosticCrashReports.get(),
+            errors = privacyPreferences.diagnosticErrorReports.get(),
+            performance = privacyPreferences.diagnosticPerformanceReports.get(),
+        )
+        DiagnosticRecorder.record("INFO", "application", "lifecycle", "application_initialization_started")
+        val diagnosticsScope = ProcessLifecycleOwner.get().lifecycleScope
+        privacyPreferences.diagnosticsEnabled.changes()
+            .onEach(DiagnosticRecorder::setEnabled)
+            .launchIn(diagnosticsScope)
+        privacyPreferences.diagnosticCrashReports.changes()
+            .onEach { crashes ->
+                DiagnosticRecorder.setCategories(
+                    crashes = crashes,
+                    errors = privacyPreferences.diagnosticErrorReports.get(),
+                    performance = privacyPreferences.diagnosticPerformanceReports.get(),
+                )
+            }
+            .launchIn(diagnosticsScope)
+        privacyPreferences.diagnosticErrorReports.changes()
+            .onEach { errors ->
+                DiagnosticRecorder.setCategories(
+                    crashes = privacyPreferences.diagnosticCrashReports.get(),
+                    errors = errors,
+                    performance = privacyPreferences.diagnosticPerformanceReports.get(),
+                )
+            }
+            .launchIn(diagnosticsScope)
+        privacyPreferences.diagnosticPerformanceReports.changes()
+            .onEach { performance ->
+                DiagnosticRecorder.setCategories(
+                    crashes = privacyPreferences.diagnosticCrashReports.get(),
+                    errors = privacyPreferences.diagnosticErrorReports.get(),
+                    performance = performance,
+                )
+            }
+            .launchIn(diagnosticsScope)
+        // KMK <--
+
         if (!LogcatLogger.isInstalled) {
             val minLogPriority = when {
                 // KMK -->
@@ -218,7 +262,12 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         setAppCompatDelegateThemeMode(Injekt.get<UiPreferences>().themeMode.get())
 
         // KMK -->
-        MangaCoverMetadata.load()
+        Trace.beginSection("Mekuri.CoverMetadata.load")
+        try {
+            MangaCoverMetadata.load()
+        } finally {
+            Trace.endSection()
+        }
         // KMK <--
 
         // Updates widget update
@@ -234,6 +283,10 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         }
 
         initializeMigrator()
+        // KMK -->
+        DiagnosticRecorder.record("INFO", "application", "lifecycle", "application_initialization_completed")
+        // KMK <--
+        Trace.endSection()
     }
 
     private fun initializeMigrator() {

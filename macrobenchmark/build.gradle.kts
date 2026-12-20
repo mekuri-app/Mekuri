@@ -7,7 +7,9 @@ android {
 
     defaultConfig {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        testInstrumentationRunnerArguments["androidx.benchmark.enabledRules"] = "BaselineProfile"
+        // Keep both rule types active. AndroidX intentionally rejects macrobenchmarks on emulators;
+        // CI uses adb diagnostics there and retains this Macrobenchmark suite for physical devices.
+        testInstrumentationRunnerArguments["androidx.benchmark.enabledRules"] = "Macrobenchmark,BaselineProfile"
     }
 
     buildTypes {

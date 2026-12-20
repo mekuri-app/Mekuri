@@ -3,6 +3,7 @@ package eu.kanade.presentation.util
 import cafe.adriel.voyager.core.screen.Screen
 import eu.kanade.presentation.browse.ExtensionOrderScreen
 import eu.kanade.presentation.more.settings.screen.SettingsDataScreen
+import eu.kanade.presentation.more.settings.screen.SettingsDiagnosticsScreen
 import eu.kanade.presentation.more.settings.screen.SettingsMainScreen
 import eu.kanade.presentation.more.settings.screen.about.AboutScreen
 import eu.kanade.tachiyomi.ui.browse.trackersearch.TrackerCatalogSearchScreen
@@ -41,9 +42,17 @@ class ScreenSerializationTest {
 
     @Test
     fun `object screens restore as the same instance`() {
-        listOf(HomeScreen, DownloadQueueScreen, SettingsMainScreen, SettingsDataScreen).forEach {
+        // KMK -->
+        listOf(
+            HomeScreen,
+            DownloadQueueScreen,
+            SettingsMainScreen,
+            SettingsDataScreen,
+            SettingsDiagnosticsScreen,
+        ).forEach {
             it.roundTrip() shouldBeSameInstanceAs it
         }
+        // KMK <--
     }
 
     private fun Screen.roundTrip(): Any {

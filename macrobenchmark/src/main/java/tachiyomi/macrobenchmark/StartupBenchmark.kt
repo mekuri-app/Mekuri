@@ -18,8 +18,12 @@ package tachiyomi.macrobenchmark
 
 import androidx.benchmark.macro.BaselineProfileMode
 import androidx.benchmark.macro.CompilationMode
+import androidx.benchmark.macro.ExperimentalMetricApi
+import androidx.benchmark.macro.FrameTimingMetric
+import androidx.benchmark.macro.MemoryUsageMetric
 import androidx.benchmark.macro.StartupMode
 import androidx.benchmark.macro.StartupTimingMetric
+import androidx.benchmark.macro.TraceSectionMetric
 import androidx.benchmark.macro.junit4.MacrobenchmarkRule
 import androidx.test.internal.runner.junit4.AndroidJUnit4ClassRunner
 import org.junit.Rule
@@ -51,6 +55,7 @@ class HotStartupBenchmark : AbstractStartupBenchmark(StartupMode.HOT)
  * Base class for benchmarks with different startup modes.
  * Enables app startups from various states of baseline profile or [CompilationMode]s.
  */
+@OptIn(ExperimentalMetricApi::class)
 abstract class AbstractStartupBenchmark(private val startupMode: StartupMode) {
     @get:Rule
     val benchmarkRule = MacrobenchmarkRule()
@@ -78,7 +83,21 @@ abstract class AbstractStartupBenchmark(private val startupMode: StartupMode) {
         // KMK -->
         packageName = "app.mekka.benchmark",
         // KMK <--
-        metrics = listOf(StartupTimingMetric()),
+        metrics = listOf(
+            StartupTimingMetric(),
+            TraceSectionMetric("Mekuri.TimeToMainInterfaceReady", mode = TraceSectionMetric.Mode.Max),
+            TraceSectionMetric("Mekuri.Application.onCreate", mode = TraceSectionMetric.Mode.Max),
+            TraceSectionMetric("Mekuri.Migration.await", mode = TraceSectionMetric.Mode.Max),
+            TraceSectionMetric(
+                "Mekuri.Migration.Step.%",
+                mode = TraceSectionMetric.Mode.Max,
+                label = "Mekuri.Migration.SlowestStep",
+            ),
+            TraceSectionMetric("Mekuri.Extensions.load", mode = TraceSectionMetric.Mode.Max),
+            TraceSectionMetric("Mekuri.CoverMetadata.load", mode = TraceSectionMetric.Mode.Max),
+            FrameTimingMetric(),
+            MemoryUsageMetric(mode = MemoryUsageMetric.Mode.Max),
+        ),
         compilationMode = compilationMode,
         iterations = 10,
         startupMode = startupMode,

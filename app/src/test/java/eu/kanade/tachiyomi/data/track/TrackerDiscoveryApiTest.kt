@@ -15,7 +15,12 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -32,6 +37,9 @@ import uy.kohesive.injekt.api.InjektScope
 import uy.kohesive.injekt.api.addSingleton
 import uy.kohesive.injekt.registry.default.DefaultRegistrar
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 class TrackerDiscoveryApiTest {
 
@@ -65,6 +73,7 @@ class TrackerDiscoveryApiTest {
         request?.url?.encodedPath shouldBe "/"
         request?.method shouldBe "POST"
         request?.body?.let(::bodyText)?.contains("POPULARITY_DESC") shouldBe true
+        request?.body?.let(::bodyText)?.contains("\"page\":2") shouldBe true
         page.hasNextPage shouldBe true
         page.items.single().manga.title shouldBe "AniList title"
         page.items.single().manga.authors shouldBe listOf("Story author")
@@ -87,6 +96,7 @@ class TrackerDiscoveryApiTest {
         request?.url?.encodedPath shouldBe "/v2/manga/ranking"
         request?.url?.queryParameter("ranking_type") shouldBe "all"
         request?.url?.queryParameter("offset") shouldBe "24"
+        request?.header("X-MAL-CLIENT-ID") shouldBe "2be14959235191ece14eebdc2eea0466"
         page.hasNextPage shouldBe true
         page.items.single().manga.score shouldBe -1.0
         page.items.single().alternativeTitles shouldBe listOf("English title", "日本語タイトル", "Alias")
@@ -96,15 +106,19 @@ class TrackerDiscoveryApiTest {
     @Test
     fun `Kitsu discovery maps titles and follows the provider next link`() = runBlocking {
         var request: Request? = null
+        val interceptor = mockk<KitsuInterceptor>(relaxed = true)
         val api = KitsuApi(
             client = responseClient(KITSU_RESPONSE) { request = it },
-            interceptor = mockk<KitsuInterceptor>(relaxed = true),
+            interceptor = interceptor,
         )
 
-        val page = api.discover(DiscoveryCategory.POPULAR, page = 1)
+        val page = api.discover(DiscoveryCategory.POPULAR, page = 2)
 
+        verify(exactly = 0) { interceptor.intercept(any()) }
         request?.url?.encodedPath shouldBe "/api/edge/manga"
         request?.url?.queryParameter("sort") shouldBe "popularityRank"
+        request?.url?.queryParameter("page[offset]") shouldBe "24"
+        request?.header("Accept") shouldBe "application/vnd.api+json"
         page.hasNextPage shouldBe true
         page.items.single().manga.title shouldBe "Kitsu title"
         page.items.single().alternativeTitles shouldBe
@@ -114,18 +128,21 @@ class TrackerDiscoveryApiTest {
     @Test
     fun `Shikimori discovery maps aliases genres scores and pagination`() = runBlocking {
         var request: Request? = null
+        val interceptor = mockk<ShikimoriInterceptor>(relaxed = true)
         val api = ShikimoriApi(
             trackId = 4L,
             client = responseClient(SHIKIMORI_RESPONSE) { request = it },
-            interceptor = mockk<ShikimoriInterceptor>(relaxed = true),
+            interceptor = interceptor,
         )
 
-        val page = api.discover(DiscoveryCategory.POPULAR, page = 1)
+        val page = api.discover(DiscoveryCategory.POPULAR, page = 2)
 
+        verify(exactly = 0) { interceptor.intercept(any()) }
         request?.url?.encodedPath shouldBe "/api/mangas"
         request?.url?.queryParameter("order") shouldBe "popularity"
+        request?.url?.queryParameter("page") shouldBe "2"
         request?.header("User-Agent") shouldBe "Mekuri/${eu.kanade.tachiyomi.BuildConfig.VERSION_NAME}"
-        page.hasNextPage shouldBe true
+        page.hasNextPage shouldBe false
         page.items.single().manga.score shouldBe 75.0
         page.items.single().alternativeTitles shouldBe listOf("Название", "English title", "日本語タイトル", "Alias")
         page.items.single().genres shouldBe listOf("Боевик")
@@ -174,6 +191,44 @@ class TrackerDiscoveryApiTest {
         shouldThrow<IOException> {
             ShikimoriApi(1L, offlineClient, mockk<ShikimoriInterceptor>(relaxed = true))
                 .discover(DiscoveryCategory.POPULAR, page = 1)
+        }
+    }
+
+    @Test
+    fun `all catalog discovery calls cancel their in-flight OkHttp call`() = runBlocking {
+        val discoveries: List<suspend (OkHttpClient) -> Unit> = listOf(
+            { client -> AnilistApi(client, mockk(relaxed = true)).discover(DiscoveryCategory.POPULAR, 1) },
+            { client -> MyAnimeListApi(1L, client, mockk(relaxed = true)).discover(DiscoveryCategory.POPULAR, 1) },
+            { client -> KitsuApi(client, mockk(relaxed = true)).discover(DiscoveryCategory.POPULAR, 1) },
+            { client -> ShikimoriApi(4L, client, mockk(relaxed = true)).discover(DiscoveryCategory.POPULAR, 1) },
+        )
+
+        discoveries.forEach { discovery -> assertDiscoveryCallCancels(discovery) }
+    }
+
+    private suspend fun CoroutineScope.assertDiscoveryCallCancels(discovery: suspend (OkHttpClient) -> Unit) {
+        val requestStarted = CountDownLatch(1)
+        val releaseResponse = CountDownLatch(1)
+        val capturedCall = AtomicReference<okhttp3.Call>()
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                capturedCall.set(chain.call())
+                requestStarted.countDown()
+                releaseResponse.await(5, TimeUnit.SECONDS)
+                response(chain.request(), "{}", 200)
+            }
+            .build()
+
+        val request = launch { discovery(client) }
+        try {
+            withContext(Dispatchers.IO) {
+                requestStarted.await(5, TimeUnit.SECONDS) shouldBe true
+            }
+            request.cancelAndJoin()
+            capturedCall.get()?.isCanceled() shouldBe true
+        } finally {
+            request.cancelAndJoin()
+            releaseResponse.countDown()
         }
     }
 

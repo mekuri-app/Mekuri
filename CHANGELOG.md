@@ -5,6 +5,17 @@ upstream history, see [Komikku's changelog](.github/UPSTREAM_CHANGELOG.md).
 
 ## [Unreleased]
 
+## [r7] - 2026-12-16
+
+### New
+- Add an explicit, persistent diagnostics-consent experience and settings controls for local crash, error, and performance events.
+- Add a bounded, consent-gated app-owned diagnostic history, sanitized fatal-exception context, categorized network failure timing, device/runtime snapshots, and manual JSON report preview/copy/share.
+
+### Improve
+- Keep diagnostics local and opt-in: revoking consent clears retained diagnostic files, reports omit URLs/credentials and user content, and report uploads remain unconfigured until an owner-approved private service is selected.
+- Replace crash-log export of unrestricted system Logcat and extension inventories with a minimized Mekuri diagnostic report; omit the persistent installation identifier from copied device information.
+- Extend R7 startup diagnostics with migration-wait and per-step duration reporting.
+
 ## [r6] - 2026-12-16
 
 ### New
