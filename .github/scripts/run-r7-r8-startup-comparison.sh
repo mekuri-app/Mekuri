@@ -49,7 +49,7 @@ PY
 )"
   if command -v adb >/dev/null 2>&1; then
     diagnostic+=$'\nRecent Android runtime errors:\n'
-    diagnostic+="$(adb logcat -d -s AndroidRuntime:E TestRunner:E 2>/dev/null | tail -n 24 || true)"
+    diagnostic+="$(adb logcat -d -s AndroidRuntime:E TestRunner:E R8PerformanceJourney:I 2>/dev/null | tail -n 24 || true)"
   fi
   diagnostic=${diagnostic//'%'/'%25'}
   diagnostic=${diagnostic//$'\r'/}
@@ -90,7 +90,6 @@ if needle not in text:
 path.write_text(text.replace(needle, addition, 1), encoding="utf-8")
 PY
 
-journey_test_class="eu.kanade.tachiyomi.ui.PerformanceJourneyTest"
 pull_journey_result() {
   local version="$1"
   local remote="/sdcard/Android/data/app.mekka.dev/files/r8-performance/library-journey.json"
@@ -104,9 +103,7 @@ adb uninstall app.mekka.dev >/dev/null 2>&1 || true
 echo "Running the populated-library journey against R7 ($r7_sha)"
 (
   cd "$r7_worktree"
-  ./gradlew :app:connectedDebugAndroidTest \
-    "-Pandroid.testInstrumentationRunnerArguments.class=$journey_test_class" \
-    --console=plain --stacktrace
+  ./gradlew :app:connectedDebugAndroidTest --console=plain --stacktrace
 )
 pull_journey_result r7
 r7_apk="$r7_worktree/app/build/outputs/apk/debug/app-x86_64-debug.apk"

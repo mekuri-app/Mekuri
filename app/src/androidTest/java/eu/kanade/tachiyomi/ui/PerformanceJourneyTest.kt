@@ -223,6 +223,7 @@ class PerformanceJourneyTest {
                     .put("native_heap_allocated_bytes", Debug.getNativeHeapAllocatedSize())
                 val outputDirectory = File(context.getExternalFilesDir(null), "r8-performance").apply { mkdirs() }
                 File(outputDirectory, "library-journey.json").writeText(result.toString(2))
+                android.util.Log.i("R8PerformanceJourney", result.toString())
             } finally {
                 scenario.onActivity { activity ->
                     activity.window.removeOnFrameMetricsAvailableListener(listener)
