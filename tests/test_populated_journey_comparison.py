@@ -43,6 +43,14 @@ class PopulatedJourneyComparisonTest(unittest.TestCase):
         self.assertIsNone(result["metrics"]["frame_p99_ms"]["r8_vs_r7_percent"])
         self.assertTrue(result["same_workload"])
 
+    def test_compact_notice_surfaces_paired_workload_metrics(self):
+        result = comparison.compare(self.sample(20.0, 10000), self.sample(18.0, 11000))
+        notice = comparison.compact_notice(result)
+        self.assertIn("same_workload=true", notice)
+        self.assertIn("frame_p95=R7 20 ms / R8 18 ms", notice)
+        self.assertIn("end_pss=R7 10000 KB / R8 11000 KB", notice)
+        self.assertIn("navigation=R7 1500 ms / R8 1500 ms", notice)
+
     def test_report_marks_different_fixtures_as_incomparable(self):
         baseline = self.sample(20.0, 10000)
         candidate = self.sample(18.0, 11000)

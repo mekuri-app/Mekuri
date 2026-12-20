@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 
 
@@ -74,6 +75,25 @@ def display(value: int | float | None, unit: str) -> str:
     return "n/a" if value is None else f"{value:g} {unit}".strip()
 
 
+def compact_notice(result: dict) -> str:
+    metrics = result["metrics"]
+
+    def metric(key: str) -> str:
+        item = metrics[key]
+        return f"R7 {display(item['r7'], item['unit'])} / R8 {display(item['r8'], item['unit'])}"
+
+    return (
+        f"same_workload={str(result['same_workload']).lower()}; "
+        f"refresh_hz=R7 {result['r7_refresh_rate_hz']} / R8 {result['r8_refresh_rate_hz']}; "
+        f"frames=R7 {result['r7_frame_count']} / R8 {result['r8_frame_count']}; "
+        f"frame_p95={metric('frame_p95_ms')}; "
+        f"over_refresh_budget={metric('frames_over_refresh_budget_percent')}; "
+        f"end_pss={metric('process_pss_kb')}; "
+        f"scroll={metric('phase_library_scroll_ms')}; "
+        f"navigation={metric('phase_navigation_ms')}"
+    )
+
+
 def render(result: dict, r7_sha: str, r8_sha: str) -> str:
     lines = [
         "# R7 vs R8 populated-library interaction profile",
@@ -127,6 +147,10 @@ def main() -> int:
     args.markdown_output.parent.mkdir(parents=True, exist_ok=True)
     args.markdown_output.write_text(markdown, encoding="utf-8")
     print(markdown)
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        message = compact_notice(result)
+        message = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        print(f"::notice title=R7-R8 populated-library journey::{message}")
     return 0
 
 
