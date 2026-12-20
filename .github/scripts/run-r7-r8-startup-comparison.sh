@@ -19,10 +19,20 @@ trap cleanup EXIT
 
 mkdir -p "$comparison_root"
 exec > >(tee "$comparison_root/comparison.log") 2>&1
-trap 'status=$?; echo "::error title=R7-R8-comparison::Failure at script line $LINENO (exit $status); see comparison.log and retained artifacts"; exit "$status"' ERR
+report_failure() {
+  local status=$?
+  local diagnostic
+  diagnostic="$(tail -n 45 "$comparison_root/comparison.log")"
+  diagnostic=${diagnostic//'%'/'%25'}
+  diagnostic=${diagnostic//$'\r'/}
+  diagnostic=${diagnostic//$'\n'/'%0A'}
+  echo "::error title=R7-R8-comparison::Failure at script line ${BASH_LINENO[0]:-unknown} (exit $status): $diagnostic"
+  exit "$status"
+}
+trap report_failure ERR
 
 # Run the image lifecycle regression tests once against the candidate source on the emulator.
-./gradlew :app:connectedDebugAndroidTest --console=plain
+./gradlew :app:connectedDebugAndroidTest --console=plain --stacktrace
 ./gradlew :app:assembleDebug --console=plain
 candidate_apk="app/build/outputs/apk/debug/app-x86_64-debug.apk"
 [[ -f $candidate_apk ]] || { echo "Missing R8 debug APK: $candidate_apk" >&2; exit 1; }
