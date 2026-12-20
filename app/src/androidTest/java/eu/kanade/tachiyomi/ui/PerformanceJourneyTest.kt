@@ -111,7 +111,7 @@ class PerformanceJourneyTest {
                     activity.window.addOnFrameMetricsAvailableListener(listener, Handler(handlerThread.looper))
                 }
                 device.waitForIdle()
-                waitForText(device, "$TITLE_PREFIX000")
+waitForText(device, "${TITLE_PREFIX}000")
                 flushFrameCallbacks(handlerThread)
                 frameDurationsNs.clear()
                 synchronized(droppedFrames) { droppedFrames[0] = 0 }
@@ -135,9 +135,9 @@ class PerformanceJourneyTest {
                 phaseTimings.put(
                     "details_ms",
                     measureElapsed {
-                        val firstTitle = waitForText(device, "$TITLE_PREFIX000")
+                        val firstTitle = waitForText(device, "${TITLE_PREFIX}000")
                         firstTitle.click()
-                        assertTrue("Manga details did not open", waitForText(device, "$TITLE_PREFIX000").exists())
+                        assertTrue("Manga details did not open", waitForText(device, "${TITLE_PREFIX}000").exists())
                         device.swipe(x, device.displayHeight * 4 / 5, x, device.displayHeight / 3, 16)
                         device.pressBack()
                         device.waitForIdle()
