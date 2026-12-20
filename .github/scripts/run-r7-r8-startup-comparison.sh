@@ -82,6 +82,7 @@ needle = "    testRuntimeOnly(libs.junit.platform.launcher)\n"
 addition = (
     needle
     + "    androidTestImplementation(libs.androidx.test.junit)\n"
+    + '    androidTestImplementation("androidx.test:runner:1.6.2")\n'
     + "    androidTestImplementation(libs.androidx.test.uiautomator)\n"
 )
 if needle not in text:

@@ -571,6 +571,8 @@ class ForkConfigurationTest(unittest.TestCase):
         self.assertIn("compare_startup_diagnostics.py", comparison_script)
         self.assertIn("compare_populated_journey.py", comparison_script)
         self.assertIn("PerformanceJourneyTest.kt", comparison_script)
+        self.assertIn('androidTestImplementation("androidx.test:runner:1.6.2")', comparison_script)
+        self.assertIn("libs.androidx.test.runner", self.text("app/build.gradle.kts"))
         self.assertIn("frames_over_refresh_budget_percent", self.text("app/src/androidTest/java/eu/kanade/tachiyomi/ui/PerformanceJourneyTest.kt"))
         self.assertIn("adb shell am start -W", diagnostics_script)
         self.assertIn("atrace --list_categories", diagnostics_script)

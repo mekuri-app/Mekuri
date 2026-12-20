@@ -324,6 +324,7 @@ dependencies {
     testRuntimeOnly(libs.junit.platform.launcher)
     // KMK -->
     androidTestImplementation(libs.androidx.test.junit)
+    androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.uiautomator)
     // KMK <--
 
