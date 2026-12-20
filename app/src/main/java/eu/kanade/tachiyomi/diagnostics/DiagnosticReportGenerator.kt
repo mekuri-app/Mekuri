@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.diagnostics
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo
 import android.content.Context
+import android.hardware.display.DisplayManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
@@ -10,7 +11,6 @@ import android.os.PowerManager
 import android.os.Process
 import android.os.SystemClock
 import android.view.Display
-import android.hardware.display.DisplayManager
 import eu.kanade.tachiyomi.BuildConfig
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
