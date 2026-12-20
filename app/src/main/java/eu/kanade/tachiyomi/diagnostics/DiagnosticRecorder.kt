@@ -1,9 +1,7 @@
 package eu.kanade.tachiyomi.diagnostics
 
 import android.content.Context
-// KMK -->
 import eu.kanade.tachiyomi.network.DiagnosticNetworkReporter
-// KMK <--
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File

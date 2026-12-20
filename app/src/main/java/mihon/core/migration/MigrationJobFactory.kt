@@ -2,7 +2,6 @@ package mihon.core.migration
 
 // KMK -->
 import eu.kanade.tachiyomi.diagnostics.DiagnosticRecorder
-// KMK <--
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart

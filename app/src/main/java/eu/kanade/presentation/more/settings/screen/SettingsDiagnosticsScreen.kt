@@ -26,10 +26,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.tachiyomi.core.security.PrivacyPreferences
-import eu.kanade.tachiyomi.diagnostics.DiagnosticReportGenerator
-// KMK -->
 import eu.kanade.tachiyomi.diagnostics.DiagnosticRecorder
-// KMK <--
+import eu.kanade.tachiyomi.diagnostics.DiagnosticReportGenerator
 import eu.kanade.tachiyomi.util.storage.getUriCompat
 import eu.kanade.tachiyomi.util.system.toShareIntent
 import kotlinx.collections.immutable.persistentListOf

@@ -1,10 +1,8 @@
 package mihon.core.migration
 
 import android.os.Build
-// KMK -->
-import eu.kanade.tachiyomi.diagnostics.DiagnosticRecorder
-// KMK <--
 import android.os.Trace
+import eu.kanade.tachiyomi.diagnostics.DiagnosticRecorder
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred

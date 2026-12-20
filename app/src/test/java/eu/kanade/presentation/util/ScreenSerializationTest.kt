@@ -3,9 +3,7 @@ package eu.kanade.presentation.util
 import cafe.adriel.voyager.core.screen.Screen
 import eu.kanade.presentation.browse.ExtensionOrderScreen
 import eu.kanade.presentation.more.settings.screen.SettingsDataScreen
-// KMK -->
 import eu.kanade.presentation.more.settings.screen.SettingsDiagnosticsScreen
-// KMK <--
 import eu.kanade.presentation.more.settings.screen.SettingsMainScreen
 import eu.kanade.presentation.more.settings.screen.about.AboutScreen
 import eu.kanade.tachiyomi.ui.browse.trackersearch.TrackerCatalogSearchScreen

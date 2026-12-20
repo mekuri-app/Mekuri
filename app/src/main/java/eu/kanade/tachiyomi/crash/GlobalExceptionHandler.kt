@@ -2,9 +2,7 @@ package eu.kanade.tachiyomi.crash
 
 import android.content.Context
 import android.content.Intent
-// KMK -->
 import eu.kanade.tachiyomi.diagnostics.DiagnosticRecorder
-// KMK <--
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
