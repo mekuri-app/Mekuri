@@ -1,7 +1,7 @@
 package eu.kanade.tachiyomi.diagnostics
 
 import io.kotest.matchers.shouldBe
-import io.kotest.matchers.shouldNotContain
+import io.kotest.matchers.string.shouldNotContain
 import org.junit.jupiter.api.Test
 
 // KMK -->
