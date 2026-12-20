@@ -41,7 +41,7 @@ import kotlin.math.ceil
 @RunWith(AndroidJUnit4::class)
 class PerformanceJourneyTest {
 
-    @Test
+    @Test(timeout = 900_000)
     fun populatedLibraryScrollDetailsNavigationAndResume() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
@@ -103,9 +103,11 @@ class PerformanceJourneyTest {
                 "Inserted fixtures were absent from the library database",
                 libraryTitles.containsAll(fixtureTitleSet),
             )
+            logStage("fixtures_ready manga=${fixtureManga.size} chapters=${fixtureManga.size * CHAPTERS_PER_MANGA}")
 
             val device = UiDevice.getInstance(instrumentation)
             val scenario = ActivityScenario.launch(MainActivity::class.java)
+            logStage("main_activity_resumed")
             val handlerThread = HandlerThread("r8-frame-metrics").apply { start() }
             val frameDurationsNs = Collections.synchronizedList(mutableListOf<Long>())
             val droppedFrames = intArrayOf(0)
@@ -123,6 +125,7 @@ class PerformanceJourneyTest {
                 }
                 device.waitForIdle()
                 waitForFixture(device)
+                logStage("library_visible; starting_interaction_measurements")
                 flushFrameCallbacks(handlerThread)
                 frameDurationsNs.clear()
                 synchronized(droppedFrames) { droppedFrames[0] = 0 }
@@ -223,7 +226,7 @@ class PerformanceJourneyTest {
                     .put("native_heap_allocated_bytes", Debug.getNativeHeapAllocatedSize())
                 val outputDirectory = File(context.getExternalFilesDir(null), "r8-performance").apply { mkdirs() }
                 File(outputDirectory, "library-journey.json").writeText(result.toString(2))
-                android.util.Log.i("R8PerformanceJourney", result.toString())
+                logStage("R8_PERF_RESULT:${result}")
             } finally {
                 scenario.onActivity { activity ->
                     activity.window.removeOnFrameMetricsAvailableListener(listener)
@@ -287,6 +290,10 @@ class PerformanceJourneyTest {
         assertTrue("Could not find bottom navigation tab: $title", tab.waitForExists(5_000))
         tab.click()
         device.waitForIdle()
+    }
+
+    private fun logStage(message: String) {
+        android.util.Log.i("R8PerformanceJourney", message)
     }
 
     private fun measureElapsed(block: () -> Unit): Long {

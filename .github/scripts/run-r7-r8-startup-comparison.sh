@@ -95,7 +95,33 @@ pull_journey_result() {
   local remote="/sdcard/Android/data/app.mekka.dev/files/r8-performance/library-journey.json"
   local destination="$journey_root/$version/library-journey.json"
   echo "Pulling $version populated-library journey metrics from $remote"
-  adb pull "$remote" "$destination"
+  adb pull "$remote" "$destination" || true
+  if [[ ! -s $destination ]]; then
+    echo "External-files pull unavailable; recovering the test's JSON result from logcat"
+    local logcat_file
+    logcat_file="$(mktemp)"
+    adb logcat -d -v raw -s R8PerformanceJourney:I > "$logcat_file"
+    python3 - "$logcat_file" "$destination" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+log = Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")
+destination = Path(sys.argv[2])
+for line in reversed(log.splitlines()):
+    marker = "R8_PERF_RESULT:"
+    if marker not in line:
+        continue
+    result = line.split(marker, 1)[1].strip()
+    json.loads(result)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(json.dumps(json.loads(result), indent=2) + "\n", encoding="utf-8")
+    break
+else:
+    raise SystemExit("No R8_PERF_RESULT JSON marker was found in Android logcat")
+PY
+    rm -f "$logcat_file"
+  fi
   [[ -s $destination ]] || { echo "Missing or empty $version journey metrics: $destination" >&2; return 1; }
 }
 
