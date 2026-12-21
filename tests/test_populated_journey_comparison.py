@@ -35,6 +35,14 @@ class PopulatedJourneyComparisonTest(unittest.TestCase):
             "native_heap_allocated_bytes": 1000,
             "elapsed_ms": 8000,
             "android_deadline_janky_percent": 12.0,
+            "frame_unknown_delay_p95_ms": 0.5,
+            "frame_input_handling_p95_ms": 0.2,
+            "frame_animation_p95_ms": 0.3,
+            "frame_layout_measure_p95_ms": 1.2,
+            "frame_draw_p95_ms": 2.3,
+            "frame_sync_p95_ms": 0.8,
+            "frame_command_issue_p95_ms": 0.6,
+            "frame_swap_buffers_p95_ms": 1.0,
             "phase_frame_metrics": {
                 phase: {
                     "frame_count": 20,
@@ -43,6 +51,14 @@ class PopulatedJourneyComparisonTest(unittest.TestCase):
                     "frame_p95_ms": p95,
                     "frame_p99_ms": p95 + 1.0,
                     "android_deadline_janky_percent": jank,
+                    "frame_unknown_delay_p95_ms": 0.5,
+                    "frame_input_handling_p95_ms": 0.2,
+                    "frame_animation_p95_ms": 0.3,
+                    "frame_layout_measure_p95_ms": 1.2,
+                    "frame_draw_p95_ms": 2.3,
+                    "frame_sync_p95_ms": 0.8,
+                    "frame_command_issue_p95_ms": 0.6,
+                    "frame_swap_buffers_p95_ms": 1.0,
                 }
                 for phase, jank in {
                     "library_scroll": 14.0,
@@ -79,6 +95,8 @@ class PopulatedJourneyComparisonTest(unittest.TestCase):
         notice = comparison.compact_notice(result)
         self.assertIn("same_workload=true", notice)
         self.assertIn("frame_p95=R7 20 ms / R8 18 ms", notice)
+        self.assertIn("android_deadline_jank=R7 12 % / R8 12 %", notice)
+        self.assertIn("scroll_layout_draw_p95=R7 1.2 ms / R8 1.2 ms / R7 2.3 ms / R8 2.3 ms", notice)
         self.assertIn("end_pss=R7 10000 KB / R8 11000 KB", notice)
         self.assertIn("navigation=R7 1500 ms / R8 1500 ms", notice)
 

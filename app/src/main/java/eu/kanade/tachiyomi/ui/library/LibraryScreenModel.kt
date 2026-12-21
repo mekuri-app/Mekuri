@@ -1765,6 +1765,12 @@ class LibraryScreenModel(
          * They can be actual [Category] or [Source], [Track]...
          */
         val displayedCategories: List<Category> = groupedFavorites.keys.toList()
+        private val displayedCategoriesById by lazy { displayedCategories.associateBy { it.id } }
+        private val groupedLibraryItems by lazy {
+            groupedFavorites.mapValues { (_, mangaIds) ->
+                mangaIds.fastMapNotNull { libraryData.favoritesById[it] }
+            }
+        }
 
         val coercedActiveCategoryIndex = /* KMK --> */ displayedCategories.indexOfFirst { it.id == activeCategoryId }
             .takeIf { it != -1 } ?: activeCategoryIndex
@@ -1809,12 +1815,12 @@ class LibraryScreenModel(
 
         fun getItemsForCategoryId(categoryId: Long?): List<LibraryItem> {
             if (categoryId == null) return emptyList()
-            val category = displayedCategories.find { it.id == categoryId } ?: return emptyList()
+            val category = displayedCategoriesById[categoryId] ?: return emptyList()
             return getItemsForCategory(category)
         }
 
         fun getItemsForCategory(category: Category): List<LibraryItem> {
-            return groupedFavorites[category].orEmpty().fastMapNotNull { libraryData.favoritesById[it] }
+            return groupedLibraryItems[category].orEmpty()
         }
 
         fun getItemCountForCategory(category: Category): Int? {

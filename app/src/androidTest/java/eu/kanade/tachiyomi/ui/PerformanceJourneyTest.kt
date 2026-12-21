@@ -240,7 +240,18 @@ class PerformanceJourneyTest {
                     } else {
                         null
                     }
-                    frameSamples += FrameSample(duration, deadline)
+                    frameSamples += FrameSample(
+                        totalDurationNs = duration,
+                        deadlineNs = deadline,
+                        unknownDelayNs = metrics.getMetric(FrameMetrics.UNKNOWN_DELAY_DURATION),
+                        inputHandlingNs = metrics.getMetric(FrameMetrics.INPUT_HANDLING_DURATION),
+                        animationNs = metrics.getMetric(FrameMetrics.ANIMATION_DURATION),
+                        layoutMeasureNs = metrics.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION),
+                        drawNs = metrics.getMetric(FrameMetrics.DRAW_DURATION),
+                        syncNs = metrics.getMetric(FrameMetrics.SYNC_DURATION),
+                        commandIssueNs = metrics.getMetric(FrameMetrics.COMMAND_ISSUE_DURATION),
+                        swapBuffersNs = metrics.getMetric(FrameMetrics.SWAP_BUFFERS_DURATION),
+                    )
                 }
                 synchronized(droppedFrames) { droppedFrames[0] += dropCount }
             }
@@ -559,12 +570,23 @@ class PerformanceJourneyTest {
         val deadlineSamples = samples.filter { it.deadlineNs != null }
         val jankyFrames = deadlineSamples.count { it.totalDurationNs > it.deadlineNs!! }
         val nominalBudgetNs = (1_000_000_000.0 / refreshRateHz).toLong()
+        fun stageP95(selector: (FrameSample) -> Long) =
+            percentileMs(samples.map(selector).sorted(), 0.95)
+
         return JSONObject()
             .put("frame_count", durations.size)
             .put("frame_p50_ms", percentileMs(durations, 0.50))
             .put("frame_p90_ms", percentileMs(durations, 0.90))
             .put("frame_p95_ms", percentileMs(durations, 0.95))
             .put("frame_p99_ms", percentileMs(durations, 0.99))
+            .put("frame_unknown_delay_p95_ms", stageP95(FrameSample::unknownDelayNs))
+            .put("frame_input_handling_p95_ms", stageP95(FrameSample::inputHandlingNs))
+            .put("frame_animation_p95_ms", stageP95(FrameSample::animationNs))
+            .put("frame_layout_measure_p95_ms", stageP95(FrameSample::layoutMeasureNs))
+            .put("frame_draw_p95_ms", stageP95(FrameSample::drawNs))
+            .put("frame_sync_p95_ms", stageP95(FrameSample::syncNs))
+            .put("frame_command_issue_p95_ms", stageP95(FrameSample::commandIssueNs))
+            .put("frame_swap_buffers_p95_ms", stageP95(FrameSample::swapBuffersNs))
             .put("frames_over_nominal_refresh_budget", durations.count { it > nominalBudgetNs })
             .put(
                 "frames_over_nominal_refresh_budget_percent",
@@ -600,7 +622,18 @@ class PerformanceJourneyTest {
         return values[index] / 1_000_000.0
     }
 
-    private data class FrameSample(val totalDurationNs: Long, val deadlineNs: Long?)
+    private data class FrameSample(
+        val totalDurationNs: Long,
+        val deadlineNs: Long?,
+        val unknownDelayNs: Long,
+        val inputHandlingNs: Long,
+        val animationNs: Long,
+        val layoutMeasureNs: Long,
+        val drawNs: Long,
+        val syncNs: Long,
+        val commandIssueNs: Long,
+        val swapBuffersNs: Long,
+    )
 
     private companion object {
         const val MIN_FRAME_SAMPLES = 10
