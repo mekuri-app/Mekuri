@@ -1080,17 +1080,23 @@ class MangaScreenModel(
         // SY -->
         val isExhManga = manga.isEhBasedManga()
         // SY <--
+        // Build lookup tables once: repeatedly scanning the live queue and merged source list for every chapter
+        // turns a large merged manga's list construction into avoidable O(chapters × (queue + sources)) work.
+        val queuedDownloads = if (isLocal) {
+            emptyMap()
+        } else {
+            downloadManager.queueState.value.associateBy { it.chapter.id }
+        }
+        val sourcesById = mergedData?.sources
+            ?.takeIf { it.size > 2 }
+            ?.associateBy { it.id }
         return map { chapter ->
-            val activeDownload = if (isLocal) {
-                null
-            } else {
-                downloadManager.getQueuedDownloadOrNull(chapter.id)
-            }
+            val activeDownload = queuedDownloads[chapter.id]
 
             // SY -->
             @Suppress("NAME_SHADOWING")
             val manga = mergedData?.manga?.get(chapter.mangaId) ?: manga
-            val source = mergedData?.sources?.find { manga.source == it.id }?.takeIf { mergedData.sources.size > 2 }
+            val source = sourcesById?.get(manga.source)
             // SY <--
             val downloaded = if (manga.isLocal()) {
                 true
