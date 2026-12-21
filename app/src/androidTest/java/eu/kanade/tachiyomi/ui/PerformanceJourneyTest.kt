@@ -179,6 +179,7 @@ class PerformanceJourneyTest {
                         device.swipe(x, device.displayHeight * 4 / 5, x, device.displayHeight / 3, 16)
                         device.pressBack()
                         device.waitForIdle()
+                        assertTrue("Library was not restored after manga details", waitForFixture(device).exists())
                     }
                     measurePhase("navigation", handlerThread, frameSamples, phaseWallTimes, phaseSamples) {
                         device.swipe(x, device.displayHeight * 3 / 4, x, device.displayHeight / 3, 16)
@@ -196,7 +197,11 @@ class PerformanceJourneyTest {
                         device.pressHome()
                         val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
                         assertTrue("Launcher activity was not found", launchIntent != null)
-                        launchIntent!!.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        launchIntent!!.addFlags(
+                            android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+                                android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP,
+                        )
                         context.startActivity(launchIntent)
                         device.waitForIdle()
                         waitForFixture(device)
