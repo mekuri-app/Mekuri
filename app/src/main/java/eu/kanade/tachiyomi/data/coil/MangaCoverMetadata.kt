@@ -21,34 +21,42 @@ object MangaCoverMetadata {
     private val coverCache by injectLazy<CoverCache>()
 
     fun load() {
-        val ratios = preferences.coverRatios.get()
-        MangaCover.coverRatioMap = ConcurrentHashMap(
-            ratios.mapNotNull {
-                val splits = it.split("|")
-                val id = splits.firstOrNull()?.toLongOrNull()
-                val ratio = splits.lastOrNull()?.toFloatOrNull()
-                if (id != null && ratio != null) {
-                    id to ratio
-                } else {
-                    null
-                }
-            }.toMap(),
-        )
-        val colors = preferences.coverColors.get()
-        MangaCover.dominantCoverColorMap = ConcurrentHashMap(
-            colors.mapNotNull {
-                val splits = it.split("|")
-                val id = splits.firstOrNull()?.toLongOrNull()
-                val color = splits.getOrNull(1)?.toIntOrNull()
-                val textColor = splits.getOrNull(2)?.toIntOrNull()
-                if (id != null && color != null) {
-                    id to (color to (textColor ?: 0))
-                } else {
-                    null
-                }
-            }.toMap(),
-        )
+        MangaCover.coverRatioMap = parseCoverRatios(preferences.coverRatios.get())
+        MangaCover.dominantCoverColorMap = parseCoverColors(preferences.coverColors.get())
     }
+
+    /** Parse persisted values directly into their destination maps, avoiding split/list/map copies at startup. */
+    internal fun parseCoverRatios(entries: Set<String>): ConcurrentHashMap<Long, Float> =
+        ConcurrentHashMap<Long, Float>(entries.size.coerceAtLeast(1)).apply {
+            entries.forEach { entry ->
+                val firstSeparator = entry.indexOf('|')
+                val lastSeparator = entry.lastIndexOf('|')
+                val id = entry.substring(0, firstSeparator.takeIf { it >= 0 } ?: entry.length).toLongOrNull()
+                val ratio = entry.substring(lastSeparator + 1).toFloatOrNull()
+                if (id != null && ratio != null) put(id, ratio)
+            }
+        }
+
+    /** Preserves the existing first-three-field format while ignoring malformed preference entries. */
+    internal fun parseCoverColors(entries: Set<String>): ConcurrentHashMap<Long, Pair<Int, Int>> =
+        ConcurrentHashMap<Long, Pair<Int, Int>>(entries.size.coerceAtLeast(1)).apply {
+            entries.forEach { entry ->
+                val firstSeparator = entry.indexOf('|')
+                if (firstSeparator < 0) return@forEach
+                val secondSeparator = entry.indexOf('|', firstSeparator + 1)
+                val colorEnd = secondSeparator.takeIf { it >= 0 } ?: entry.length
+                val id = entry.substring(0, firstSeparator).toLongOrNull()
+                val color = entry.substring(firstSeparator + 1, colorEnd).toIntOrNull()
+                val textColor = if (secondSeparator < 0) {
+                    null
+                } else {
+                    val thirdSeparator = entry.indexOf('|', secondSeparator + 1)
+                    val textEnd = thirdSeparator.takeIf { it >= 0 } ?: entry.length
+                    entry.substring(secondSeparator + 1, textEnd).toIntOrNull()
+                }
+                if (id != null && color != null) put(id, color to (textColor ?: 0))
+            }
+        }
 
     /**
      * [setRatioAndColors] generate cover's color & ratio by reading cover's bitmap from [CoverCache].
