@@ -379,9 +379,11 @@ class MangaCoverFetcher(
 
         val metadataKey = "${mangaCover.mangaId}:${mangaCover.lastModified}:${mangaCover.url}"
         if (!inFlightMetadata.add(metadataKey)) return
-        // Metadata extraction is optional. Keep both its bitmap work and response peeks bounded so
-        // a fast library fling cannot queue many large duplicate decodes alongside Coil's own loads.
-        if (!metadataPermits.tryAcquire()) {
+        // Keep bitmap work bounded. Acquire before copying network/snapshot content so a fast fling
+        // cannot queue large response peeks in memory. Local files can queue by path without retaining
+        // their bytes and wait for a decoder permit, preserving their optional theme-color metadata.
+        val hasIndependentSource = openSource != null
+        if (hasIndependentSource && !metadataPermits.tryAcquire()) {
             inFlightMetadata.remove(metadataKey)
             return
         }
@@ -400,7 +402,7 @@ class MangaCoverFetcher(
             }
             // Skip rather than fall back to CoverCache, which may still hold an older cover than the one being loaded
             if (source == null) {
-                metadataPermits.release()
+                if (hasIndependentSource) metadataPermits.release()
                 inFlightMetadata.remove(metadataKey)
                 return
             }
@@ -410,7 +412,12 @@ class MangaCoverFetcher(
         }
 
         metadataScope.launch {
+            var permitAcquired = hasIndependentSource
             try {
+                if (!hasIndependentSource) {
+                    metadataPermits.acquire()
+                    permitAcquired = true
+                }
                 bufferedSource.use {
                     MangaCoverMetadata.setRatioAndColors(
                         mangaCover = mangaCover,
@@ -429,7 +436,7 @@ class MangaCoverFetcher(
                 // Same for a cover which is too large to decode, it's only this bitmap which doesn't fit
                 logcat(LogPriority.ERROR, e) { "Not enough memory to extract cover ratio & colors" }
             } finally {
-                metadataPermits.release()
+                if (permitAcquired) metadataPermits.release()
                 inFlightMetadata.remove(metadataKey)
             }
         }
