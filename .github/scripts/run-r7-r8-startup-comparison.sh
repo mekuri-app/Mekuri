@@ -191,11 +191,17 @@ EOF
   adb shell rm -f "$remote_trace"
   adb logcat -c
   (
+    trap - ERR
+    set +e
     timeout 90s adb logcat -v raw -s R8PerformanceJourney:I |
       while IFS= read -r line; do
         if [[ $line == *"library_visible; starting_interaction_measurements"* ]]; then
           printf 'Perfetto capture started at library_visible for %s\n' "$version" > "$trace_dir/capture-status.txt"
-          adb shell perfetto --txt -c "$remote_config" -o "$remote_trace" > "$trace_dir/perfetto.log" 2>&1
+          if adb shell perfetto --txt -c "$remote_config" -o "$remote_trace" > "$trace_dir/perfetto.log" 2>&1; then
+            printf 'Perfetto command completed successfully\n' >> "$trace_dir/capture-status.txt"
+          else
+            printf 'Perfetto command failed with exit code %s; see perfetto.log\n' "$?" >> "$trace_dir/capture-status.txt"
+          fi
           break
         fi
       done
@@ -209,14 +215,16 @@ EOF
     test_status=$?
   fi
   wait "$watcher_pid" || true
-  if adb pull "$remote_trace" "$trace_dir/populated-library.pftrace" >> "$trace_dir/perfetto.log" 2>&1; then
+  if adb pull "$remote_trace" "$trace_dir/populated-library.pftrace" >> "$trace_dir/perfetto.log" 2>&1 && [[ -s $trace_dir/populated-library.pftrace ]]; then
     local trace_bytes
     trace_bytes=$(wc -c < "$trace_dir/populated-library.pftrace" | tr -d ' ')
     printf 'trace pulled; inspect with Perfetto UI, Android 14 FrameTimeline, sched and gfx tracks; bytes=%s\n' "$trace_bytes" >> "$trace_dir/capture-status.txt"
     echo "::notice title=Perfetto $version scroll trace::captured=true; bytes=$trace_bytes; artifact=$version/scroll-trace/populated-library.pftrace"
   else
     printf 'Perfetto unavailable or trace did not finish; see perfetto.log\n' > "$trace_dir/capture-status.txt"
-    echo "::notice title=Perfetto $version scroll trace::captured=false; see $version/scroll-trace/perfetto.log in the CI artifact"
+    local trace_diagnostic
+    trace_diagnostic=$(tail -n 4 "$trace_dir/perfetto.log" 2>/dev/null | tr '\n' ';' | cut -c1-700)
+    echo "::notice title=Perfetto $version scroll trace::captured=false; details=$trace_diagnostic; see $version/scroll-trace/perfetto.log in the CI artifact"
   fi
   adb shell rm -f "$remote_config" "$remote_trace" >/dev/null 2>&1 || true
   return "$test_status"
