@@ -12,7 +12,6 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.view.FrameMetrics
 import android.view.Window
-import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -145,7 +144,7 @@ class PerformanceJourneyTest {
             }
 
             application.registerActivityLifecycleCallbacks(frameMetricsLifecycleCallbacks)
-            var scenario = ActivityScenario.launch(MainActivity::class.java)
+            val scenario = ActivityScenario.launch(MainActivity::class.java)
             logStage("main_activity_resumed")
             try {
                 scenario.onActivity { activity ->
@@ -195,9 +194,7 @@ class PerformanceJourneyTest {
                         device.waitForIdle()
                     }
                     measurePhase("background_resume", handlerThread, frameSamples, phaseWallTimes, phaseSamples) {
-                        scenario.close()
                         device.pressHome()
-                        device.waitForIdle()
                         val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
                         assertTrue("Launcher activity was not found", launchIntent != null)
                         launchIntent!!.addFlags(
@@ -206,7 +203,6 @@ class PerformanceJourneyTest {
                                 android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP,
                         )
                         context.startActivity(launchIntent)
-                        scenario = ActivityScenario.launch(MainActivity::class.java)
                         device.waitForIdle()
                         assertTrue("Library was not restored after background resume", waitForFixture(device).exists())
                     }
