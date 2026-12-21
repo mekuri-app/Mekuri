@@ -37,9 +37,10 @@ class LibraryScreenModelStateTest {
     fun copiedStateReflectsAddedRemovedMovedSortedAndUpdatedLibraryItems() {
         val first = item(1L)
         val second = item(2L)
+        val removed = item(4L)
         val previous = state(
-            items = listOf(first, second),
-            groups = mapOf(categoryA to listOf(first.id, second.id), categoryB to emptyList()),
+            items = listOf(first, second, removed),
+            groups = mapOf(categoryA to listOf(first.id, second.id, removed.id), categoryB to emptyList()),
         )
         val updatedFirst = item(1L, unreadCount = 0L, downloadCount = 4L)
         val added = item(3L, categoryId = categoryB.id, unreadCount = 2L, downloadCount = 1L)
@@ -57,7 +58,7 @@ class LibraryScreenModelStateTest {
 
         assertEquals(listOf(added, updatedFirst), updated.getItemsForCategory(categoryB))
         assertEquals(listOf(second), updated.getItemsForCategory(categoryA))
-        assertEquals(listOf(first, second), previous.getItemsForCategory(categoryA))
+        assertEquals(listOf(first, second, removed), previous.getItemsForCategory(categoryA))
         assertNotSame(previous.getItemsForCategory(categoryA), updated.getItemsForCategory(categoryA))
         assertEquals(0L, updated.getItemsForCategory(categoryB).last().unreadCount)
         assertEquals(4L, updated.getItemsForCategory(categoryB).last().downloadCount)
