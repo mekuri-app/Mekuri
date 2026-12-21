@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.ui
 // KMK -->
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.os.Build
 import android.os.Debug
 import android.os.Handler
 import android.os.HandlerThread
@@ -109,11 +110,18 @@ class PerformanceJourneyTest {
             val scenario = ActivityScenario.launch(MainActivity::class.java)
             logStage("main_activity_resumed")
             val handlerThread = HandlerThread("r8-frame-metrics").apply { start() }
-            val frameDurationsNs = Collections.synchronizedList(mutableListOf<Long>())
+            val frameSamples = Collections.synchronizedList(mutableListOf<FrameSample>())
             val droppedFrames = intArrayOf(0)
             val listener = Window.OnFrameMetricsAvailableListener { _, metrics, dropCount ->
                 val duration = metrics.getMetric(FrameMetrics.TOTAL_DURATION)
-                if (duration > 0L) frameDurationsNs += duration
+                if (duration > 0L) {
+                    val deadline = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        metrics.getMetric(FrameMetrics.DEADLINE).takeIf { it > 0L }
+                    } else {
+                        null
+                    }
+                    frameSamples += FrameSample(duration, deadline)
+                }
                 synchronized(droppedFrames) { droppedFrames[0] += dropCount }
             }
             val refreshRate = FloatArray(1)
@@ -127,15 +135,15 @@ class PerformanceJourneyTest {
                 waitForFixture(device)
                 logStage("library_visible; starting_interaction_measurements")
                 flushFrameCallbacks(handlerThread)
-                frameDurationsNs.clear()
+                frameSamples.clear()
                 synchronized(droppedFrames) { droppedFrames[0] = 0 }
 
-                val phaseTimings = JSONObject()
-                val start = android.os.SystemClock.elapsedRealtimeNanos()
+                val phaseWallTimes = mutableMapOf<String, MutableList<Long>>()
+                val phaseSamples = mutableMapOf<String, MutableList<FrameSample>>()
+                val journeyStartedAt = android.os.SystemClock.elapsedRealtimeNanos()
                 val x = device.displayWidth / 2
-                phaseTimings.put(
-                    "library_scroll_ms",
-                    measureElapsed {
+                repeat(JOURNEY_REPETITIONS) { repetition ->
+                    measurePhase("library_scroll", handlerThread, frameSamples, phaseWallTimes, phaseSamples) {
                         repeat(7) {
                             device.swipe(x, device.displayHeight * 4 / 5, x, device.displayHeight / 4, 18)
                         }
@@ -143,12 +151,8 @@ class PerformanceJourneyTest {
                             device.swipe(x, device.displayHeight / 4, x, device.displayHeight * 4 / 5, 18)
                         }
                         device.waitForIdle()
-                    },
-                )
-
-                phaseTimings.put(
-                    "details_ms",
-                    measureElapsed {
+                    }
+                    measurePhase("details", handlerThread, frameSamples, phaseWallTimes, phaseSamples) {
                         val firstTitle = waitForFixture(device)
                         val selectedTitle = firstTitle.text
                         firstTitle.click()
@@ -156,12 +160,8 @@ class PerformanceJourneyTest {
                         device.swipe(x, device.displayHeight * 4 / 5, x, device.displayHeight / 3, 16)
                         device.pressBack()
                         device.waitForIdle()
-                    },
-                )
-
-                phaseTimings.put(
-                    "navigation_ms",
-                    measureElapsed {
+                    }
+                    measurePhase("navigation", handlerThread, frameSamples, phaseWallTimes, phaseSamples) {
                         tapTab(device, "Updates")
                         tapTab(device, "Browse")
                         tapTab(device, "More")
@@ -170,12 +170,8 @@ class PerformanceJourneyTest {
                             device.swipe(x, device.displayHeight * 4 / 5, x, device.displayHeight / 3, 16)
                         }
                         device.waitForIdle()
-                    },
-                )
-
-                phaseTimings.put(
-                    "background_resume_ms",
-                    measureElapsed {
+                    }
+                    measurePhase("background_resume", handlerThread, frameSamples, phaseWallTimes, phaseSamples) {
                         device.pressHome()
                         val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
                         assertTrue("Launcher activity was not found", launchIntent != null)
@@ -183,30 +179,43 @@ class PerformanceJourneyTest {
                         context.startActivity(launchIntent)
                         device.waitForIdle()
                         waitForFixture(device)
-                    },
-                )
-
-                phaseTimings.put(
-                    "activity_recreation_ms",
-                    measureElapsed {
+                    }
+                    measurePhase("activity_recreation", handlerThread, frameSamples, phaseWallTimes, phaseSamples) {
                         scenario.recreate()
+                        scenario.onActivity { activity ->
+                            activity.window.addOnFrameMetricsAvailableListener(listener, Handler(handlerThread.looper))
+                        }
                         device.waitForIdle()
                         assertTrue("Library state was lost after recreation", waitForFixture(device).exists())
-                    },
-                )
+                    }
+                    logStage("journey_repetition_complete index=${repetition + 1}")
+                }
                 flushFrameCallbacks(handlerThread)
-                val elapsedMs = (android.os.SystemClock.elapsedRealtimeNanos() - start) / 1_000_000
-                val durations = synchronized(frameDurationsNs) { frameDurationsNs.toList().sorted() }
+                val elapsedMs = (android.os.SystemClock.elapsedRealtimeNanos() - journeyStartedAt) / 1_000_000
+                val samples = synchronized(frameSamples) { frameSamples.toList() }
+                val durations = samples.map { it.totalDurationNs }.sorted()
                 assertTrue("No usable Android FrameMetrics were collected", durations.size >= MIN_FRAME_SAMPLES)
+                val phaseTimings = JSONObject()
+                val phaseFrameMetrics = JSONObject()
+                phaseWallTimes.forEach { (name, timings) ->
+                    phaseTimings.put("${name}_ms", percentile(timings, 0.50))
+                    phaseFrameMetrics.put(name, summarizeFrames(phaseSamples.getValue(name), refreshRate[0]))
+                }
                 val frameBudgetNs = (1_000_000_000.0 / refreshRate[0]).toLong()
+                val overallFrameMetrics = summarizeFrames(samples, refreshRate[0])
                 val result = JSONObject()
                     .put("scenario", "populated_library_scroll_detail_navigation_background_recreate")
                     .put("phase_timings_ms", phaseTimings)
                     .put("fixture_manga_count", fixtureManga.size)
                     .put("fixture_chapter_count", fixtureManga.size * CHAPTERS_PER_MANGA)
+                    .put("journey_repetitions", JOURNEY_REPETITIONS)
+                    .put("phase_frame_metrics", phaseFrameMetrics)
                     .put("refresh_rate_hz", refreshRate[0].toDouble())
                     .put("frame_count", durations.size)
                     .put("frames_over_refresh_budget", durations.count { it > frameBudgetNs })
+                    .put("android_deadline_sample_count", overallFrameMetrics.getInt("android_deadline_sample_count"))
+                    .put("android_deadline_janky_frames", overallFrameMetrics.opt("android_deadline_janky_frames"))
+                    .put("android_deadline_janky_percent", overallFrameMetrics.opt("android_deadline_janky_percent"))
                     .put(
                         "frames_over_refresh_budget_percent",
                         if (durations.isEmpty()) {
@@ -220,7 +229,7 @@ class PerformanceJourneyTest {
                     .put("frame_p95_ms", percentileMs(durations, 0.95))
                     .put("frame_p99_ms", percentileMs(durations, 0.99))
                     .put("frame_max_ms", durations.lastOrNull()?.div(1_000_000.0))
-                    .put("dropped_frame_callbacks", synchronized(droppedFrames) { droppedFrames[0] })
+                    .put("dropped_frame_metric_callbacks", synchronized(droppedFrames) { droppedFrames[0] })
                     .put("elapsed_ms", elapsedMs)
                     .put("process_pss_kb", Debug.getPss())
                     .put("native_heap_allocated_bytes", Debug.getNativeHeapAllocatedSize())
@@ -296,10 +305,57 @@ class PerformanceJourneyTest {
         android.util.Log.i("R8PerformanceJourney", message)
     }
 
-    private fun measureElapsed(block: () -> Unit): Long {
+    private fun measurePhase(
+        name: String,
+        handlerThread: HandlerThread,
+        allSamples: MutableList<FrameSample>,
+        wallTimes: MutableMap<String, MutableList<Long>>,
+        phaseSamples: MutableMap<String, MutableList<FrameSample>>,
+        block: () -> Unit,
+    ) {
+        flushFrameCallbacks(handlerThread)
+        val sampleStart = synchronized(allSamples) { allSamples.size }
         val startedAt = android.os.SystemClock.elapsedRealtimeNanos()
         block()
-        return (android.os.SystemClock.elapsedRealtimeNanos() - startedAt) / 1_000_000
+        val elapsedMs = (android.os.SystemClock.elapsedRealtimeNanos() - startedAt) / 1_000_000
+        flushFrameCallbacks(handlerThread)
+        val newSamples = synchronized(allSamples) { allSamples.drop(sampleStart) }
+        wallTimes.getOrPut(name) { mutableListOf() } += elapsedMs
+        phaseSamples.getOrPut(name) { mutableListOf() }.addAll(newSamples)
+    }
+
+    private fun summarizeFrames(samples: List<FrameSample>, refreshRateHz: Float): JSONObject {
+        val durations = samples.map { it.totalDurationNs }.sorted()
+        val deadlineSamples = samples.filter { it.deadlineNs != null }
+        val jankyFrames = deadlineSamples.count { it.totalDurationNs > it.deadlineNs!! }
+        val nominalBudgetNs = (1_000_000_000.0 / refreshRateHz).toLong()
+        return JSONObject()
+            .put("frame_count", durations.size)
+            .put("frame_p50_ms", percentileMs(durations, 0.50))
+            .put("frame_p90_ms", percentileMs(durations, 0.90))
+            .put("frame_p95_ms", percentileMs(durations, 0.95))
+            .put("frame_p99_ms", percentileMs(durations, 0.99))
+            .put("frames_over_nominal_refresh_budget", durations.count { it > nominalBudgetNs })
+            .put(
+                "frames_over_nominal_refresh_budget_percent",
+                if (durations.isEmpty()) {
+                    JSONObject.NULL
+                } else {
+                    durations.count { it > nominalBudgetNs } * 100.0 / durations.size
+                },
+            )
+            .put("android_deadline_sample_count", deadlineSamples.size)
+            .put("android_deadline_janky_frames", if (deadlineSamples.isEmpty()) JSONObject.NULL else jankyFrames)
+            .put(
+                "android_deadline_janky_percent",
+                if (deadlineSamples.isEmpty()) JSONObject.NULL else jankyFrames * 100.0 / deadlineSamples.size,
+            )
+    }
+
+    private fun percentile(values: List<Long>, percentile: Double): Long {
+        if (values.isEmpty()) return 0L
+        val index = (ceil(values.size * percentile).toInt() - 1).coerceIn(0, values.lastIndex)
+        return values.sorted()[index]
     }
 
     private fun flushFrameCallbacks(handlerThread: HandlerThread) {
@@ -314,8 +370,11 @@ class PerformanceJourneyTest {
         return values[index] / 1_000_000.0
     }
 
+    private data class FrameSample(val totalDurationNs: Long, val deadlineNs: Long?)
+
     private companion object {
         const val MIN_FRAME_SAMPLES = 10
+        const val JOURNEY_REPETITIONS = 3
         const val FIXTURE_SOURCE_ID = 8_880_001L
         const val MANGA_COUNT = 160
         const val CHAPTERS_PER_MANGA = 14

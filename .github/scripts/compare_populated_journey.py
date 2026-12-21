@@ -11,22 +11,51 @@ from pathlib import Path
 
 
 METRICS = (
-    ("Frame p50", "frame_p50_ms", "ms"),
-    ("Frame p95", "frame_p95_ms", "ms"),
-    ("Frame p99", "frame_p99_ms", "ms"),
-    ("Frames over refresh budget", "frames_over_refresh_budget_percent", "%"),
-    ("Process PSS at end", "process_pss_kb", "KB"),
-    ("Native heap allocated at end", "native_heap_allocated_bytes", "bytes"),
-    ("Library scroll workload", "phase_library_scroll_ms", "ms"),
-    ("Manga details workload", "phase_details_ms", "ms"),
-    ("Tab navigation workload", "phase_navigation_ms", "ms"),
-    ("Background / resume", "phase_background_resume_ms", "ms"),
-    ("Activity recreation", "phase_activity_recreation_ms", "ms"),
-    ("Journey elapsed", "elapsed_ms", "ms"),
+    ("Frame p50", "frame_p50_ms", "frame_p50_ms", "ms", None),
+    ("Frame p90", "frame_p90_ms", "frame_p90_ms", "ms", None),
+    ("Frame p95", "frame_p95_ms", "frame_p95_ms", "ms", None),
+    ("Frame p99", "frame_p99_ms", "frame_p99_ms", "ms", None),
+    ("Frames over nominal refresh budget", "frames_over_refresh_budget_percent", "frames_over_refresh_budget_percent", "%", None),
+    ("Android deadline janky frames", "android_deadline_janky_percent", "android_deadline_janky_percent", "%", None),
+    ("Process PSS at end", "process_pss_kb", "process_pss_kb", "KB", None),
+    ("Native heap allocated at end", "native_heap_allocated_bytes", "native_heap_allocated_bytes", "bytes", None),
+    ("Library scroll workload", "phase_library_scroll_ms", "phase_library_scroll_ms", "ms", None),
+    ("Manga details workload", "phase_details_ms", "phase_details_ms", "ms", None),
+    ("Tab navigation workload", "phase_navigation_ms", "phase_navigation_ms", "ms", None),
+    ("Background / resume", "phase_background_resume_ms", "phase_background_resume_ms", "ms", None),
+    ("Activity recreation", "phase_activity_recreation_ms", "phase_activity_recreation_ms", "ms", None),
+    ("Library scroll frame p95", "phase_library_scroll_frame_p95_ms", "frame_p95_ms", "ms", "library_scroll"),
+    ("Library scroll deadline jank", "phase_library_scroll_android_deadline_janky_percent", "android_deadline_janky_percent", "%", "library_scroll"),
+    ("Manga details frame p95", "phase_details_frame_p95_ms", "frame_p95_ms", "ms", "details"),
+    ("Manga details deadline jank", "phase_details_android_deadline_janky_percent", "android_deadline_janky_percent", "%", "details"),
+    ("Navigation frame p95", "phase_navigation_frame_p95_ms", "frame_p95_ms", "ms", "navigation"),
+    ("Navigation deadline jank", "phase_navigation_android_deadline_janky_percent", "android_deadline_janky_percent", "%", "navigation"),
+    ("Background/resume frame p95", "phase_background_resume_frame_p95_ms", "frame_p95_ms", "ms", "background_resume"),
+    ("Background/resume deadline jank", "phase_background_resume_android_deadline_janky_percent", "android_deadline_janky_percent", "%", "background_resume"),
+    ("Activity recreation frame p95", "phase_activity_recreation_frame_p95_ms", "frame_p95_ms", "ms", "activity_recreation"),
+    ("Activity recreation deadline jank", "phase_activity_recreation_android_deadline_janky_percent", "android_deadline_janky_percent", "%", "activity_recreation"),
+)
+
+PHASE_LABELS = {
+    "library_scroll": "Library scroll",
+    "details": "Manga details",
+    "navigation": "Navigation",
+    "background_resume": "Background/resume",
+    "activity_recreation": "Activity recreation",
+}
+METRICS += tuple(
+    (f"{label} frame samples", f"phase_{phase}_frame_count", "frame_count", "frames", phase)
+    for phase, label in PHASE_LABELS.items()
+) + tuple(
+    (f"{label} frame {percentile.upper()}", f"phase_{phase}_frame_{percentile}_ms", f"frame_{percentile}_ms", "ms", phase)
+    for phase, label in PHASE_LABELS.items()
+    for percentile in ("p50", "p90", "p99")
 )
 
 
-def metric_value(payload: dict, key: str):
+def metric_value(payload: dict, key: str, phase: str | None = None):
+    if phase is not None:
+        return payload.get("phase_frame_metrics", {}).get(phase, {}).get(key)
     if key.startswith("phase_"):
         phase_name = key.removeprefix("phase_").removesuffix("_ms") + "_ms"
         return payload.get("phase_timings_ms", {}).get(phase_name)
@@ -37,13 +66,13 @@ def compare(baseline: dict, candidate: dict) -> dict:
     baseline_hz = baseline.get("refresh_rate_hz")
     candidate_hz = candidate.get("refresh_rate_hz")
     results = {}
-    for label, key, unit in METRICS:
-        base = metric_value(baseline, key)
-        current = metric_value(candidate, key)
+    for label, result_key, source_key, unit, phase in METRICS:
+        base = metric_value(baseline, source_key, phase)
+        current = metric_value(candidate, source_key, phase)
         delta_percent = None
         if base not in (None, 0) and current is not None:
             delta_percent = round((current / base - 1) * 100, 2)
-        results[key] = {
+        results[result_key] = {
             "label": label,
             "unit": unit,
             "r7": base,
@@ -52,15 +81,17 @@ def compare(baseline: dict, candidate: dict) -> dict:
         }
     same_workload = all(
         baseline.get(key) == candidate.get(key)
-        for key in ("scenario", "fixture_manga_count", "fixture_chapter_count")
+        for key in ("scenario", "fixture_manga_count", "fixture_chapter_count", "journey_repetitions")
     )
     return {
-        "method": "Android FrameMetrics during one identical instrumented journey per version on the same CI emulator",
+        "method": "Android FrameMetrics during three repetitions of one identical instrumented journey per version on the same CI emulator",
         "scenario": baseline.get("scenario"),
         "fixture_manga_count": baseline.get("fixture_manga_count"),
         "r8_fixture_manga_count": candidate.get("fixture_manga_count"),
         "fixture_chapter_count": baseline.get("fixture_chapter_count"),
         "r8_fixture_chapter_count": candidate.get("fixture_chapter_count"),
+        "r7_journey_repetitions": baseline.get("journey_repetitions"),
+        "r8_journey_repetitions": candidate.get("journey_repetitions"),
         "same_workload": same_workload,
         "r7_refresh_rate_hz": baseline_hz,
         "r8_refresh_rate_hz": candidate_hz,
@@ -98,14 +129,15 @@ def render(result: dict, r7_sha: str, r8_sha: str) -> str:
     lines = [
         "# R7 vs R8 populated-library interaction profile",
         "",
-        "The same Android instrumentation journey seeded a disposable 160-manga / 2,240-chapter library with generated local covers, scrolled the library, opened a manga detail, navigated Library/Updates/Browse/More, backgrounded and resumed, and recreated the activity. Android `Window.FrameMetrics` were collected during the journey on the CI emulator. This is one run per version, not a physical-device or statistically powered result.",
+        "Each app version seeded the same disposable 160-manga / 2,240-chapter library with generated local covers and completed three consecutive interaction repetitions on the same CI emulator. Each repetition measured library scrolling, manga details, tab navigation, background/resume, and activity recreation separately. Android `Window.FrameMetrics` were collected only inside these action windows; phase wall times are the median of three UI Automator action durations. This is repeated within one app install/process per version, not three independent installs or a statistically powered physical-device result.",
         "",
         f"- R7 commit: `{r7_sha}`; frame samples: {result['r7_frame_count']}.",
         f"- R8 commit: `{r8_sha}`; frame samples: {result['r8_frame_count']}.",
         f"- Emulator refresh rate: R7 {result['r7_refresh_rate_hz']} Hz; R8 {result['r8_refresh_rate_hz']} Hz; same rate: `{str(result['same_refresh_rate']).lower()}`.",
-        f"- Fixture workload matches: `{str(result['same_workload']).lower()}` (R7 {result['fixture_manga_count']} manga / {result['fixture_chapter_count']} chapters; R8 {result['r8_fixture_manga_count']} manga / {result['r8_fixture_chapter_count']} chapters).",
-        "- Phase timings are end-to-end UI Automator action durations (including automation and idle waits), not isolated app CPU or rendering durations.",
-        "- A frame over the refresh budget is a simple `TOTAL_DURATION > 1 / refresh_rate` count, not Android's full FrameTimeline jank classification.",
+        f"- Fixture/repetition workload matches: `{str(result['same_workload']).lower()}` (R7 {result['fixture_manga_count']} manga / {result['fixture_chapter_count']} chapters / {result['r7_journey_repetitions']} repetitions; R8 {result['r8_fixture_manga_count']} manga / {result['r8_fixture_chapter_count']} chapters / {result['r8_journey_repetitions']} repetitions).",
+        "- Frame p50/p90/p95/p99 use nearest-rank percentiles over positive `FrameMetrics.TOTAL_DURATION` samples captured between phase callback barriers. Frames outside the timed interaction phases are excluded; system/UI Automator wait and input overhead within phases remain included. Per-phase samples from the three repetitions are pooled; only wall-clock phase times are medians across repetitions.",
+        "- Nominal-budget exceedance is `TOTAL_DURATION > 1 / reported_refresh_rate`; Android deadline jank is separately reported as `TOTAL_DURATION > FrameMetrics.DEADLINE` when the API 31+ deadline metric is available. This is app-window FrameMetrics evidence, not a Perfetto FrameTimeline trace or a physical-device result.",
+        "- Dropped FrameMetrics callbacks are instrumentation sample loss, not dropped display frames. Emulator GPU/display emulation and test automation can dominate results; callback instrumentation and repeated journeys add overhead.",
         "- Process PSS and native-heap allocation are end-of-journey snapshots; they are not peak memory or retained-heap attribution.",
         "",
         "| Metric | R7 | R8 | R8 vs R7 |",

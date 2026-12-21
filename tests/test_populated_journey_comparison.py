@@ -16,9 +16,11 @@ class PopulatedJourneyComparisonTest(unittest.TestCase):
             "scenario": "populated_library_scroll",
             "fixture_manga_count": 160,
             "fixture_chapter_count": 2240,
+            "journey_repetitions": 3,
             "refresh_rate_hz": refresh_rate,
             "frame_count": 100,
             "frame_p50_ms": 8.0,
+            "frame_p90_ms": p95 - 1.0,
             "frame_p95_ms": p95,
             "frame_p99_ms": None,
             "phase_timings_ms": {
@@ -32,16 +34,45 @@ class PopulatedJourneyComparisonTest(unittest.TestCase):
             "process_pss_kb": pss,
             "native_heap_allocated_bytes": 1000,
             "elapsed_ms": 8000,
+            "android_deadline_janky_percent": 12.0,
+            "phase_frame_metrics": {
+                phase: {
+                    "frame_count": 20,
+                    "frame_p50_ms": 8.0,
+                    "frame_p90_ms": p95 - 1.0,
+                    "frame_p95_ms": p95,
+                    "frame_p99_ms": p95 + 1.0,
+                    "android_deadline_janky_percent": jank,
+                }
+                for phase, jank in {
+                    "library_scroll": 14.0,
+                    "details": 9.0,
+                    "navigation": 11.0,
+                    "background_resume": 8.0,
+                    "activity_recreation": 7.0,
+                }.items()
+            },
         }
 
     def test_compares_frame_and_memory_metrics_without_inventing_missing_values(self):
         result = comparison.compare(self.sample(20.0, 10000), self.sample(18.0, 11000))
         self.assertTrue(result["same_refresh_rate"])
+        self.assertEqual(result["metrics"]["frame_p90_ms"]["r8_vs_r7_percent"], -10.53)
         self.assertEqual(result["metrics"]["frame_p95_ms"]["r8_vs_r7_percent"], -10.0)
+        self.assertEqual(result["metrics"]["android_deadline_janky_percent"]["r8"], 12.0)
+        self.assertEqual(result["metrics"]["frame_p95_ms"]["r7"], 20.0)
+        self.assertEqual(result["metrics"]["frame_p95_ms"]["r8"], 18.0)
         self.assertEqual(result["metrics"]["process_pss_kb"]["r8_vs_r7_percent"], 10.0)
         self.assertEqual(result["metrics"]["phase_navigation_ms"]["r8_vs_r7_percent"], 0.0)
         self.assertIsNone(result["metrics"]["frame_p99_ms"]["r8_vs_r7_percent"])
         self.assertTrue(result["same_workload"])
+
+    def test_phase_metrics_are_compared_separately(self):
+        result = comparison.compare(self.sample(20.0, 10000), self.sample(18.0, 11000))
+        self.assertEqual(result["metrics"]["phase_library_scroll_frame_count"]["r7"], 20)
+        self.assertEqual(result["metrics"]["phase_library_scroll_frame_p95_ms"]["r7"], 20.0)
+        self.assertEqual(result["metrics"]["phase_library_scroll_android_deadline_janky_percent"]["r8"], 14.0)
+        self.assertEqual(result["metrics"]["phase_navigation_frame_p95_ms"]["r8"], 18.0)
 
     def test_compact_notice_surfaces_paired_workload_metrics(self):
         result = comparison.compare(self.sample(20.0, 10000), self.sample(18.0, 11000))
@@ -58,12 +89,18 @@ class PopulatedJourneyComparisonTest(unittest.TestCase):
         result = comparison.compare(baseline, candidate)
         self.assertFalse(result["same_workload"])
 
+    def test_report_marks_different_repetition_counts_as_incomparable(self):
+        baseline = self.sample(20.0, 10000)
+        candidate = self.sample(18.0, 11000)
+        candidate["journey_repetitions"] = 2
+        self.assertFalse(comparison.compare(baseline, candidate)["same_workload"])
+
     def test_report_explains_refresh_budget_and_memory_snapshot_limits(self):
         result = comparison.compare(self.sample(20.0, 10000), self.sample(18.0, 11000))
         markdown = comparison.render(result, "r7-sha", "r8-sha")
-        self.assertIn("not a physical-device or statistically powered result", markdown)
-        self.assertIn("end-to-end UI Automator action durations", markdown)
-        self.assertIn("not Android's full FrameTimeline jank classification", markdown)
+        self.assertIn("not three independent installs or a statistically powered physical-device result", markdown)
+        self.assertIn("UI Automator action durations", markdown)
+        self.assertIn("not a Perfetto FrameTimeline trace", markdown)
         self.assertIn("not peak memory", markdown)
         self.assertIn("R7 commit: `r7-sha`", markdown)
 
