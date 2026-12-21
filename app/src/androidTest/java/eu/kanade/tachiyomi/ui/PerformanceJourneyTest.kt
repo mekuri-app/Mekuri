@@ -488,27 +488,27 @@ class PerformanceJourneyTest {
 
     private fun waitForFixture(device: UiDevice, activityEvents: List<String>) =
         device.findObject(UiSelector().textStartsWith(TITLE_PREFIX)).also {
-        if (!it.waitForExists(15_000)) {
-            val hierarchyFile = File(
-                InstrumentationRegistry.getInstrumentation().targetContext.cacheDir,
-                "r8-window-hierarchy.xml",
-            )
-            device.dumpWindowHierarchy(hierarchyFile)
-            val visibleTexts = Regex("""text="([^"]*)"""")
-                .findAll(hierarchyFile.readText())
-                .map { match -> match.groupValues[1] }
-                .filter(String::isNotBlank)
-                .distinct()
-                .take(50)
-                .joinToString(" | ")
-            val instrumentation = InstrumentationRegistry.getInstrumentation()
-            val context = instrumentation.targetContext
-            throw AssertionError(
-                "Timed out waiting for a visible fixture manga. Visible text: $visibleTexts; " +
-                    navigationFailureContext(instrumentation, context, activityEvents),
-            )
+            if (!it.waitForExists(15_000)) {
+                val hierarchyFile = File(
+                    InstrumentationRegistry.getInstrumentation().targetContext.cacheDir,
+                    "r8-window-hierarchy.xml",
+                )
+                device.dumpWindowHierarchy(hierarchyFile)
+                val visibleTexts = Regex("""text="([^"]*)"""")
+                    .findAll(hierarchyFile.readText())
+                    .map { match -> match.groupValues[1] }
+                    .filter(String::isNotBlank)
+                    .distinct()
+                    .take(50)
+                    .joinToString(" | ")
+                val instrumentation = InstrumentationRegistry.getInstrumentation()
+                val context = instrumentation.targetContext
+                throw AssertionError(
+                    "Timed out waiting for a visible fixture manga. Visible text: $visibleTexts; " +
+                        navigationFailureContext(instrumentation, context, activityEvents),
+                )
+            }
         }
-    }
 
     private fun tapTab(device: UiDevice, title: String) {
         val tab = device.findObject(UiSelector().text(title))
