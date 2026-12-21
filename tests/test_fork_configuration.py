@@ -575,6 +575,8 @@ class ForkConfigurationTest(unittest.TestCase):
         self.assertIn("62c848fba22e66fb870e2832f697ba0a6a7ce91305b2b16454dadf20051d8e10", trace_analysis)
         self.assertIn("android.frames.timeline", trace_analysis)
         self.assertIn("r7-r8-comparison/$version/scroll-trace", trace_analysis)
+        self.assertIn("frame-process-summary", trace_analysis)
+        self.assertIn('output_root="$repo_root/macrobenchmark/build/startup-diagnostics"', comparison_script)
         self.assertIn("thread_cpu_ms", trace_analysis)
         self.assertIn("graphics-sync-slices", trace_analysis)
         self.assertIn("compare_populated_journey.py", comparison_script)

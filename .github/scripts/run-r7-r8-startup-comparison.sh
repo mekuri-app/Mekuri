@@ -9,7 +9,7 @@ cd "$repo_root"
 r7_sha="8d82dc34483c329f981aa55f2bb5715469e5046d"
 r8_sha="${GITHUB_SHA:-$(git rev-parse HEAD)}"
 r7_worktree="${RUNNER_TEMP:-/tmp}/mekuri-r7-baseline-${GITHUB_RUN_ID:-local}"
-output_root="macrobenchmark/build/startup-diagnostics"
+output_root="$repo_root/macrobenchmark/build/startup-diagnostics"
 comparison_root="$output_root/r7-r8-comparison"
 
 cleanup() {

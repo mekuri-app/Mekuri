@@ -60,6 +60,19 @@ SELECT
 FROM ranked;
 SQL
 
+cat > "$tmp_dir/frame-process-summary.sql" <<'SQL'
+INCLUDE PERFETTO MODULE android.frames.timeline;
+SELECT
+  process_name,
+  count(*) AS frames,
+  round(max(dur) / 1e6, 3) AS max_frame_ms
+FROM android_frames
+WHERE dur > 0
+GROUP BY process_name
+ORDER BY frames DESC
+LIMIT 20;
+SQL
+
 cat > "$tmp_dir/slow-slices.sql" <<'SQL'
 INCLUDE PERFETTO MODULE slices.with_context;
 SELECT
@@ -132,7 +145,7 @@ summary="$analysis_dir/summary.md"
       continue
     fi
     echo "Trace bytes: $(wc -c < "$trace" | tr -d ' ')"
-    for query in frame-summary slow-slices thread-states graphics-sync-slices; do
+    for query in frame-summary frame-process-summary slow-slices thread-states graphics-sync-slices; do
       csv="$analysis_dir/$version-$query.csv"
       log="$analysis_dir/$version-$query.log"
       if ! "$trace_processor" query --format csv -f "$tmp_dir/$query.sql" "$trace" > "$csv" 2> "$log"; then
@@ -164,12 +177,15 @@ analysis_dir = Path(sys.argv[1])
 summary = Path(sys.argv[2])
 for version in ("r7", "r8"):
     frame_file = analysis_dir / f"{version}-frame-summary.csv"
+    processes_file = analysis_dir / f"{version}-frame-process-summary.csv"
     slices_file = analysis_dir / f"{version}-slow-slices.csv"
-    if not frame_file.is_file() or not slices_file.is_file():
+    if not frame_file.is_file() or not processes_file.is_file() or not slices_file.is_file():
         continue
     try:
         with frame_file.open(encoding="utf-8", newline="") as stream:
             frames = next(csv.DictReader(stream), {})
+        with processes_file.open(encoding="utf-8", newline="") as stream:
+            frame_processes = list(csv.DictReader(stream))
         with slices_file.open(encoding="utf-8", newline="") as stream:
             slices = list(csv.DictReader(stream))
     except (OSError, csv.Error, StopIteration):
@@ -180,9 +196,14 @@ for version in ("r7", "r8"):
         reverse=True,
     )[:4]
     details = (
-        f"frames={frames.get('frames', 'n/a')}; frame_p95_ms={frames.get('p95_frame_ms', 'n/a')}; "
+        f"app_frames={frames.get('frames', 'n/a')}; frame_p95_ms={frames.get('p95_frame_ms', 'n/a')}; "
         f"over_16.67ms={frames.get('over_16_67ms', 'n/a')}; over_33.33ms={frames.get('over_33_33ms', 'n/a')}"
     )
+    if frame_processes:
+        details += "; frame_processes=" + ",".join(
+            f"{row.get('process_name', 'unknown')}:{row.get('frames', '0')}"
+            for row in frame_processes[:5]
+        )
     if slow:
         details += "; slow_main_slices=" + " | ".join(
             f"{row.get('slice_name', '?')}:{row.get('duration_ms', '?')}ms"
