@@ -516,20 +516,12 @@ class LibraryScreenModel(
         }
 
         // KMK -->
-        val filterFnCategories: (LibraryItem) -> Boolean = categories@{ item ->
-            if (!filterCategories) return@categories true
-
-            val mangaCategories = item.libraryManga.categories.fastFilterNot { it == 0L }.toSet()
-
-            // Early return
-            if (mangaCategories.isEmpty()) {
-                return@categories includedCategories.isEmpty()
-            }
-
-            val isExcluded = excludedCategories.any { it in mangaCategories }
-            val isIncluded = includedCategories.isEmpty() || includedCategories.all { it in mangaCategories }
-
-            !isExcluded && isIncluded
+        val filterFnCategories: (LibraryItem) -> Boolean = { item ->
+            !filterCategories || matchesLibraryCategoryFilter(
+                mangaCategories = item.libraryManga.categories,
+                includedCategories = includedCategories,
+                excludedCategories = excludedCategories,
+            )
         }
         // KMK <--
 
@@ -1877,4 +1869,27 @@ class LibraryScreenModel(
         }
     }
     // KMK <--
+}
+
+/** Apply category inclusion/exclusion without allocating a filtered list or temporary set per manga. */
+internal fun matchesLibraryCategoryFilter(
+    mangaCategories: List<Long>,
+    includedCategories: Set<Long>,
+    excludedCategories: Set<Long>,
+): Boolean {
+    var hasRealCategory = false
+    for (categoryId in mangaCategories) {
+        if (categoryId == UNCATEGORIZED_ID) continue
+        hasRealCategory = true
+        if (categoryId in excludedCategories) return false
+    }
+
+    // Preserve uncategorized behavior: include-category filtering excludes it only when an
+    // inclusion was explicitly selected; an exclusion alone does not hide it.
+    if (!hasRealCategory) return includedCategories.isEmpty()
+
+    for (includedCategory in includedCategories) {
+        if (includedCategory == UNCATEGORIZED_ID || mangaCategories.none { it == includedCategory }) return false
+    }
+    return true
 }

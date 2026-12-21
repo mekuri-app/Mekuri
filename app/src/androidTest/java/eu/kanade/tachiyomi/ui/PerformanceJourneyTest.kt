@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.ui
 
 // KMK -->
 import android.app.Activity
+import android.app.ActivityManager
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -36,6 +37,7 @@ import tachiyomi.domain.manga.repository.MangaRepository
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.File
+import java.io.FileInputStream
 import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
@@ -44,6 +46,116 @@ import kotlin.math.ceil
 
 @RunWith(AndroidJUnit4::class)
 class PerformanceJourneyTest {
+
+    @Test(timeout = 240_000)
+    fun repeatedMangaDetailsBackNavigationKeepsLibraryTaskAlive() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val mangaRepository = Injekt.get<MangaRepository>()
+        val basePreferences = Injekt.get<BasePreferences>()
+        val privacyPreferences = Injekt.get<PrivacyPreferences>()
+        val libraryPreferences = Injekt.get<LibraryPreferences>()
+        val previousOnboarding = basePreferences.shownOnboardingFlow.get()
+        val previousConsent = privacyPreferences.diagnosticsConsent.get()
+        val previousSorting = libraryPreferences.sortingMode.get()
+        val previousDisplayMode = libraryPreferences.displayMode.get()
+        val runId = UUID.randomUUID().toString()
+        var fixtureId: Long? = null
+        val activityEvents = Collections.synchronizedList(mutableListOf<String>())
+        val callbacks = object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+                if (activity is MainActivity) activityEvents += "created"
+            }
+
+            override fun onActivityStarted(activity: Activity) = Unit
+
+            override fun onActivityResumed(activity: Activity) {
+                if (activity is MainActivity) activityEvents += "resumed"
+            }
+
+            override fun onActivityPaused(activity: Activity) {
+                if (activity is MainActivity) activityEvents += "paused"
+            }
+
+            override fun onActivityStopped(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+
+            override fun onActivityDestroyed(activity: Activity) {
+                if (activity is MainActivity) activityEvents += "destroyed"
+            }
+        }
+
+        basePreferences.shownOnboardingFlow.set(true)
+        privacyPreferences.diagnosticsConsent.set(PrivacyPreferences.CONSENT_DECLINED)
+        libraryPreferences.sortingMode.set(LibrarySort.default)
+        libraryPreferences.displayMode.set(LibraryDisplayMode.CompactGrid)
+        val application = context.applicationContext as Application
+        application.registerActivityLifecycleCallbacks(callbacks)
+
+        try {
+            runBlocking(Dispatchers.IO) {
+                mangaRepository.insertNetworkManga(
+                    listOf(
+                        Manga.create().copy(
+                            source = FIXTURE_SOURCE_ID,
+                            url = "r8-nav-stress://$runId/manga",
+                            favorite = true,
+                            dateAdded = System.currentTimeMillis(),
+                            ogTitle = "$TITLE_PREFIX-NAV-$runId",
+                            initialized = true,
+                        ),
+                    ),
+                    updateInfo = false,
+                ).single().also { fixtureId = it.id }
+            }
+
+            val device = UiDevice.getInstance(instrumentation)
+            val scenario = ActivityScenario.launch(MainActivity::class.java)
+            try {
+                device.waitForIdle()
+                val fixtureTitle = "$TITLE_PREFIX-NAV-$runId"
+                repeat(NAVIGATION_STRESS_REPETITIONS) { index ->
+                    val fixture = device.findObject(UiSelector().text(fixtureTitle))
+                    if (!fixture.waitForExists(10_000)) {
+                        throw AssertionError(
+                            "Fixture missing before navigation cycle $index. " +
+                                navigationFailureContext(instrumentation, context, activityEvents),
+                        )
+                    }
+                    fixture.click()
+                    if (!device.findObject(UiSelector().text(fixtureTitle)).waitForExists(10_000)) {
+                        throw AssertionError(
+                            "Details did not open on navigation cycle $index. " +
+                                navigationFailureContext(instrumentation, context, activityEvents),
+                        )
+                    }
+                    device.pressBack()
+                    device.waitForIdle()
+                    try {
+                        val restored = device.findObject(UiSelector().text(fixtureTitle))
+                        assertTrue("Library item not restored after back", restored.waitForExists(10_000))
+                    } catch (failure: Throwable) {
+                        throw AssertionError(
+                            "Repeated details/back navigation failed at cycle " +
+                                "${index + 1}/$NAVIGATION_STRESS_REPETITIONS. " +
+                                navigationFailureContext(instrumentation, context, activityEvents),
+                            failure,
+                        )
+                    }
+                    logStage("navigation_stress_cycle_complete index=${index + 1} package=${device.currentPackageName}")
+                }
+            } finally {
+                scenario.close()
+            }
+        } finally {
+            application.unregisterActivityLifecycleCallbacks(callbacks)
+            fixtureId?.let { id -> runBlocking(Dispatchers.IO) { mangaRepository.deleteManga(id) } }
+            basePreferences.shownOnboardingFlow.set(previousOnboarding)
+            privacyPreferences.diagnosticsConsent.set(previousConsent)
+            libraryPreferences.sortingMode.set(previousSorting)
+            libraryPreferences.displayMode.set(previousDisplayMode)
+        }
+    }
 
     @Test(timeout = 900_000)
     fun populatedLibraryScrollDetailsNavigationAndResume() {
@@ -299,6 +411,44 @@ class PerformanceJourneyTest {
         }
     }
 
+    private fun navigationFailureContext(
+        instrumentation: android.app.Instrumentation,
+        context: android.content.Context,
+        activityEvents: List<String>,
+    ): String {
+        val processes = context.getSystemService(ActivityManager::class.java)
+            .runningAppProcesses
+            .orEmpty()
+            .filter { it.processName == context.packageName }
+            .joinToString { "${it.processName}(pid=${it.pid}, importance=${it.importance})" }
+            .ifEmpty { "application process not present in ActivityManager" }
+        val activities = readShellOutput(instrumentation, "dumpsys activity activities")
+            .lineSequence()
+            .filter { line ->
+                context.packageName in line || "ResumedActivity" in line || "topResumedActivity" in line
+            }
+            .toList()
+            .takeLast(40)
+            .joinToString("\n")
+            .ifEmpty { "no matching activity records" }
+        val runtimeErrors = readShellOutput(
+            instrumentation,
+            "logcat -d -t 120 -s AndroidRuntime:E ActivityTaskManager:W",
+        ).takeLast(6_000)
+            .ifEmpty { "no matching runtime errors in logcat" }
+        val activityEventsSnapshot = synchronized(activityEvents) { activityEvents.toList() }
+        return "currentPackage=${UiDevice.getInstance(instrumentation).currentPackageName}; " +
+            "processes=[$processes]; activityEvents=$activityEventsSnapshot; " +
+            "activityDump=[$activities]; runtimeLog=[$runtimeErrors]"
+    }
+
+    private fun readShellOutput(instrumentation: android.app.Instrumentation, command: String): String =
+        runCatching {
+            instrumentation.uiAutomation.executeShellCommand(command).use { descriptor ->
+                FileInputStream(descriptor.fileDescriptor).bufferedReader().use { it.readText() }
+            }
+        }.getOrElse { "shell command failed: ${it.javaClass.simpleName}: ${it.message}" }
+
     private fun waitForText(device: UiDevice, text: String) = device.findObject(UiSelector().text(text)).also {
         assertTrue("Timed out waiting for accessible text: $text", it.waitForExists(15_000))
     }
@@ -416,6 +566,7 @@ class PerformanceJourneyTest {
     private companion object {
         const val MIN_FRAME_SAMPLES = 10
         const val JOURNEY_REPETITIONS = 3
+        const val NAVIGATION_STRESS_REPETITIONS = 10
         const val FIXTURE_SOURCE_ID = 8_880_001L
         const val MANGA_COUNT = 160
         const val CHAPTERS_PER_MANGA = 14
