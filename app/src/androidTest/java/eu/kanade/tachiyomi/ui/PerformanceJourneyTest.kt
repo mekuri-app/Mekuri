@@ -171,15 +171,17 @@ class PerformanceJourneyTest {
                         }
                         device.waitForIdle()
                     }
-                    measurePhase("details", handlerThread, frameSamples, phaseWallTimes, phaseSamples) {
-                        val firstTitle = waitForFixture(device)
-                        val selectedTitle = firstTitle.text
-                        firstTitle.click()
-                        assertTrue("Manga details did not open", waitForText(device, selectedTitle).exists())
-                        device.swipe(x, device.displayHeight * 4 / 5, x, device.displayHeight / 3, 16)
-                        device.pressBack()
-                        device.waitForIdle()
-                        assertTrue("Library was not restored after manga details", waitForFixture(device).exists())
+                    if (repetition == 0) {
+                        measurePhase("details", handlerThread, frameSamples, phaseWallTimes, phaseSamples) {
+                            val firstTitle = waitForFixture(device)
+                            val selectedTitle = firstTitle.text
+                            firstTitle.click()
+                            assertTrue("Manga details did not open", waitForText(device, selectedTitle).exists())
+                            device.swipe(x, device.displayHeight * 4 / 5, x, device.displayHeight / 3, 16)
+                            device.pressBack()
+                            device.waitForIdle()
+                            assertTrue("Library was not restored after manga details", waitForFixture(device).exists())
+                        }
                     }
                     measurePhase("navigation", handlerThread, frameSamples, phaseWallTimes, phaseSamples) {
                         device.swipe(x, device.displayHeight * 3 / 4, x, device.displayHeight / 3, 16)

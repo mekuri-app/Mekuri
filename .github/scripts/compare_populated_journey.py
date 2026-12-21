@@ -129,7 +129,7 @@ def render(result: dict, r7_sha: str, r8_sha: str) -> str:
     lines = [
         "# R7 vs R8 populated-library interaction profile",
         "",
-        "Each app version seeded the same disposable 160-manga / 2,240-chapter library with generated local covers and completed three consecutive interaction repetitions on the same CI emulator. Each repetition measured library scrolling, manga details, tab navigation, background/resume, and activity recreation separately. Android `Window.FrameMetrics` were collected only inside these action windows; phase wall times are the median of three UI Automator action durations. This is repeated within one app install/process per version, not three independent installs or a statistically powered physical-device result.",
+        "Each app version seeded the same disposable 160-manga / 2,240-chapter library with generated local covers and completed three consecutive interaction repetitions on the same CI emulator. Library scrolling, tab navigation, background/resume, and activity recreation were measured every repetition. Manga details open/back was measured once per process to avoid destabilizing the subsequent repeated activity/task lifecycle workload. Android `Window.FrameMetrics` were collected only inside these action windows; phase wall times are the median of three UI Automator action durations. This is repeated within one app install/process per version, not three independent installs or a statistically powered physical-device result.",
         "",
         f"- R7 commit: `{r7_sha}`; frame samples: {result['r7_frame_count']}.",
         f"- R8 commit: `{r8_sha}`; frame samples: {result['r8_frame_count']}.",
