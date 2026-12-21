@@ -93,7 +93,7 @@ SELECT
   round(thread_dur / 1e6, 3) AS thread_cpu_ms,
   round(ts / 1e6, 3) AS start_ms
 FROM thread_slice
-WHERE process_name GLOB 'app.mekka.dev*'
+WHERE (process_name GLOB 'app.mekka.dev*' OR process_name IS NULL)
   AND dur >= 3000000
   AND (thread_name = 'main' OR lower(thread_name) GLOB '*renderthread*')
 ORDER BY dur DESC
@@ -111,7 +111,7 @@ SELECT
 FROM thread_state
 JOIN thread USING (utid)
 JOIN process USING (upid)
-WHERE process.name GLOB 'app.mekka.dev*'
+WHERE (process.name GLOB 'app.mekka.dev*' OR process.name IS NULL)
   AND (thread.name = 'main' OR lower(thread.name) GLOB '*renderthread*')
 GROUP BY process.name, thread.name, thread_state.state
 ORDER BY thread.name, total_ms DESC;
@@ -126,7 +126,7 @@ SELECT
   round(dur / 1e6, 3) AS duration_ms,
   round(ts / 1e6, 3) AS start_ms
 FROM thread_or_process_slice
-WHERE (process_name GLOB 'app.mekka.dev*' OR lower(process_name) GLOB '*surfaceflinger*')
+WHERE (process_name GLOB 'app.mekka.dev*' OR lower(process_name) GLOB '*surfaceflinger*' OR process_name IS NULL)
   AND (
     lower(name) GLOB '*swap*'
     OR lower(name) GLOB '*buffer*'
@@ -190,6 +190,8 @@ for version in ("r7", "r8"):
     frame_file = analysis_dir / f"{version}-frame-summary.csv"
     processes_file = analysis_dir / f"{version}-frame-process-summary.csv"
     slices_file = analysis_dir / f"{version}-slow-slices.csv"
+    states_file = analysis_dir / f"{version}-thread-states.csv"
+    sync_file = analysis_dir / f"{version}-graphics-sync-slices.csv"
     if not frame_file.is_file() or not processes_file.is_file() or not slices_file.is_file():
         continue
     try:
@@ -199,6 +201,10 @@ for version in ("r7", "r8"):
             frame_processes = list(csv.DictReader(stream))
         with slices_file.open(encoding="utf-8", newline="") as stream:
             slices = list(csv.DictReader(stream))
+        with states_file.open(encoding="utf-8", newline="") as stream:
+            states = list(csv.DictReader(stream))
+        with sync_file.open(encoding="utf-8", newline="") as stream:
+            sync_slices = list(csv.DictReader(stream))
     except (OSError, csv.Error, StopIteration):
         continue
     slow = sorted(
@@ -206,19 +212,49 @@ for version in ("r7", "r8"):
         key=lambda row: float(row.get("duration_ms") or 0),
         reverse=True,
     )[:4]
+    render = sorted(
+        (row for row in slices if row.get("thread_name", "").lower().find("renderthread") >= 0),
+        key=lambda row: float(row.get("duration_ms") or 0),
+        reverse=True,
+    )[:3]
+    main_states = [row for row in states if row.get("thread_name") == "main"]
+    render_states = [row for row in states if "renderthread" in row.get("thread_name", "").lower()]
+    app_layers = [
+        row for row in frame_processes
+        if "mekka" in (row.get("layer_name") or "").lower()
+        or (row.get("process_name") or "").startswith("app.mekka")
+    ][:3]
     details = (
         f"app_frames={frames.get('frames', 'n/a')}; frame_p95_ms={frames.get('p95_frame_ms', 'n/a')}; "
-        f"over_16.67ms={frames.get('over_16_67ms', 'n/a')}; over_33.33ms={frames.get('over_33_33ms', 'n/a')}"
+        f"over_16.67ms={frames.get('over_16_67ms', 'n/a')}; over_33.33ms={frames.get('over_33_33ms', 'n/a')}; "
+        f"app_deadline_missed={frames.get('app_deadline_missed', 'n/a')}; "
+        f"sf_or_buffer_jank={frames.get('compositor_or_buffer_jank', 'n/a')}"
     )
-    if frame_processes:
-        details += "; frame_processes=" + ",".join(
-            f"{row.get('process_name') or 'unknown'}[{row.get('layer_name') or 'no-layer'}]:{row.get('frames', '0')}"
-            for row in frame_processes[:5]
+    if app_layers:
+        details += "; app_layers=" + ",".join(
+            f"{row.get('layer_name') or row.get('process_name')}:{row.get('frames', '0')}"
+            for row in app_layers
         )
     if slow:
         details += "; slow_main_slices=" + " | ".join(
             f"{row.get('slice_name', '?')}:{row.get('duration_ms', '?')}ms"
             for row in slow
+        )
+    if render:
+        details += "; slow_render_slices=" + " | ".join(
+            f"{row.get('slice_name', '?')}:{row.get('duration_ms', '?')}ms"
+            for row in render
+        )
+    for label, thread_states in (("main", main_states), ("render", render_states)):
+        if thread_states:
+            details += f"; {label}_sched=" + ",".join(
+                f"{row.get('scheduler_state')}:{row.get('total_ms')}ms"
+                for row in sorted(thread_states, key=lambda item: float(item.get("total_ms") or 0), reverse=True)[:3]
+            )
+    if sync_slices:
+        details += "; graphics_sync=" + " | ".join(
+            f"{row.get('slice_name', '?')}:{row.get('duration_ms', '?')}ms"
+            for row in sorted(sync_slices, key=lambda item: float(item.get("duration_ms") or 0), reverse=True)[:3]
         )
     details = details.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
     print(f"::notice title=Perfetto {version.upper()} scroll analysis::{details}")
