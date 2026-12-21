@@ -179,6 +179,7 @@ class PerformanceJourneyTest {
         val runId = UUID.randomUUID().toString()
         val fixtureFiles = mutableListOf<File>()
         var fixtureIds = emptyList<Long>()
+        val activityEvents = Collections.synchronizedList(mutableListOf<String>())
 
         basePreferences.shownOnboardingFlow.set(true)
         privacyPreferences.diagnosticsConsent.set(PrivacyPreferences.CONSENT_DECLINED)
@@ -247,18 +248,38 @@ class PerformanceJourneyTest {
             val trackedWindows = Collections.synchronizedSet(mutableSetOf<Window>())
             val application = context.applicationContext as Application
             val frameMetricsLifecycleCallbacks = object : Application.ActivityLifecycleCallbacks {
-                override fun onActivityResumed(activity: Activity) {
-                    if (activity is MainActivity && trackedWindows.add(activity.window)) {
-                        activity.window.addOnFrameMetricsAvailableListener(listener, Handler(handlerThread.looper))
+                override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+                    if (activity is MainActivity) {
+                        activityEvents += "created task=${activity.taskId} root=${activity.isTaskRoot}"
                     }
                 }
 
-                override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
-                override fun onActivityStarted(activity: Activity) = Unit
-                override fun onActivityPaused(activity: Activity) = Unit
-                override fun onActivityStopped(activity: Activity) = Unit
+                override fun onActivityStarted(activity: Activity) {
+                    if (activity is MainActivity) activityEvents += "started task=${activity.taskId}"
+                }
+
+                override fun onActivityResumed(activity: Activity) {
+                    if (activity is MainActivity) {
+                        activityEvents += "resumed task=${activity.taskId} root=${activity.isTaskRoot}"
+                        if (trackedWindows.add(activity.window)) {
+                            activity.window.addOnFrameMetricsAvailableListener(listener, Handler(handlerThread.looper))
+                        }
+                    }
+                }
+
+                override fun onActivityPaused(activity: Activity) {
+                    if (activity is MainActivity) activityEvents += "paused finishing=${activity.isFinishing}"
+                }
+
+                override fun onActivityStopped(activity: Activity) {
+                    if (activity is MainActivity) activityEvents += "stopped finishing=${activity.isFinishing}"
+                }
+
                 override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
-                override fun onActivityDestroyed(activity: Activity) = Unit
+
+                override fun onActivityDestroyed(activity: Activity) {
+                    if (activity is MainActivity) activityEvents += "destroyed finishing=${activity.isFinishing}"
+                }
             }
 
             application.registerActivityLifecycleCallbacks(frameMetricsLifecycleCallbacks)
@@ -269,7 +290,7 @@ class PerformanceJourneyTest {
                     refreshRate[0] = activity.window.decorView.display?.refreshRate ?: 60f
                 }
                 device.waitForIdle()
-                waitForFixture(device)
+                waitForFixture(device, activityEvents)
                 logStage("library_visible; starting_interaction_measurements")
                 flushFrameCallbacks(handlerThread)
                 frameSamples.clear()
@@ -289,16 +310,22 @@ class PerformanceJourneyTest {
                         }
                         device.waitForIdle()
                     }
+                    if (device.currentPackageName != context.packageName) {
+                        throw AssertionError(
+                            "App left foreground during library_scroll repetition $repetition; " +
+                                navigationFailureContext(instrumentation, context, activityEvents),
+                        )
+                    }
                     if (repetition == 0) {
                         measurePhase("details", handlerThread, frameSamples, phaseWallTimes, phaseSamples) {
-                            val firstTitle = waitForFixture(device)
+                            val firstTitle = waitForFixture(device, activityEvents)
                             val selectedTitle = firstTitle.text
                             firstTitle.click()
                             assertTrue("Manga details did not open", waitForText(device, selectedTitle).exists())
                             device.swipe(x, device.displayHeight * 4 / 5, x, device.displayHeight / 3, 16)
                             device.pressBack()
                             device.waitForIdle()
-                            assertTrue("Library was not restored after manga details", waitForFixture(device).exists())
+                            assertTrue("Library was not restored after manga details", waitForFixture(device, activityEvents).exists())
                         }
                     }
                     measurePhase("navigation", handlerThread, frameSamples, phaseWallTimes, phaseSamples) {
@@ -324,12 +351,12 @@ class PerformanceJourneyTest {
                         )
                         context.startActivity(launchIntent)
                         device.waitForIdle()
-                        assertTrue("Library was not restored after background resume", waitForFixture(device).exists())
+                        assertTrue("Library was not restored after background resume", waitForFixture(device, activityEvents).exists())
                     }
                     measurePhase("activity_recreation", handlerThread, frameSamples, phaseWallTimes, phaseSamples) {
                         scenario.recreate()
                         device.waitForIdle()
-                        assertTrue("Library state was lost after recreation", waitForFixture(device).exists())
+                        assertTrue("Library state was lost after recreation", waitForFixture(device, activityEvents).exists())
                     }
                     logStage("journey_repetition_complete index=${repetition + 1}")
                 }
@@ -439,7 +466,7 @@ class PerformanceJourneyTest {
             .ifEmpty { "no matching activity records" }
         val runtimeErrors = readShellOutput(
             instrumentation,
-            "logcat -d -t 120 -s AndroidRuntime:E ActivityTaskManager:W",
+            "logcat -d -t 120 -s AndroidRuntime:E ActivityTaskManager:W ActivityManager:W WindowManager:W",
         ).takeLast(6_000)
             .ifEmpty { "no matching runtime errors in logcat" }
         val activityEventsSnapshot = synchronized(activityEvents) { activityEvents.toList() }
@@ -459,7 +486,8 @@ class PerformanceJourneyTest {
         assertTrue("Timed out waiting for accessible text: $text", it.waitForExists(15_000))
     }
 
-    private fun waitForFixture(device: UiDevice) = device.findObject(UiSelector().textStartsWith(TITLE_PREFIX)).also {
+    private fun waitForFixture(device: UiDevice, activityEvents: List<String>) =
+        device.findObject(UiSelector().textStartsWith(TITLE_PREFIX)).also {
         if (!it.waitForExists(15_000)) {
             val hierarchyFile = File(
                 InstrumentationRegistry.getInstrumentation().targetContext.cacheDir,
@@ -477,7 +505,7 @@ class PerformanceJourneyTest {
             val context = instrumentation.targetContext
             throw AssertionError(
                 "Timed out waiting for a visible fixture manga. Visible text: $visibleTexts; " +
-                    navigationFailureContext(instrumentation, context, emptyList()),
+                    navigationFailureContext(instrumentation, context, activityEvents),
             )
         }
     }
