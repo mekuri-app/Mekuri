@@ -110,17 +110,47 @@ import sys
 
 log = Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")
 destination = Path(sys.argv[2])
-for line in reversed(log.splitlines()):
-    marker = "R8_PERF_RESULT:"
+lines = log.splitlines()
+
+# Logcat truncates individual records around 4 KB, so large journey JSON is
+# Base64-encoded and emitted as bounded, indexed records. Prefer the newest
+# complete chunk group while keeping compatibility with older single-line logs.
+chunks_by_id = {}
+for line in lines:
+    marker = "R8_PERF_RESULT_PART:"
     if marker not in line:
         continue
-    result = line.split(marker, 1)[1].strip()
-    json.loads(result)
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    destination.write_text(json.dumps(json.loads(result), indent=2) + "\n", encoding="utf-8")
-    break
+    try:
+        result_id, index, count, chunk = line.split(marker, 1)[1].split(":", 3)
+        index, count = int(index), int(count)
+    except ValueError:
+        continue
+    group = chunks_by_id.setdefault(result_id, {"count": count, "parts": {}})
+    if group["count"] == count and 0 <= index < count:
+        group["parts"][index] = chunk
+
+encoded_result = None
+for group in reversed(list(chunks_by_id.values())):
+    if len(group["parts"]) == group["count"]:
+        encoded_result = "".join(group["parts"][index] for index in range(group["count"]))
+        break
+
+result = None
+if encoded_result is not None:
+    import base64
+    result = json.loads(base64.b64decode(encoded_result).decode("utf-8"))
 else:
-    raise SystemExit("No R8_PERF_RESULT JSON marker was found in Android logcat")
+    for line in reversed(lines):
+        marker = "R8_PERF_RESULT:"
+        if marker not in line:
+            continue
+        result = json.loads(line.split(marker, 1)[1].strip())
+        break
+
+if result is None:
+    raise SystemExit("No complete R8_PERF_RESULT JSON record was found in Android logcat")
+destination.parent.mkdir(parents=True, exist_ok=True)
+destination.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
 PY
     rm -f "$logcat_file"
   fi

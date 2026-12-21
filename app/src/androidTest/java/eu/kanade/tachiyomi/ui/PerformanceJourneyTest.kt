@@ -416,7 +416,15 @@ class PerformanceJourneyTest {
                     .put("native_heap_allocated_bytes", Debug.getNativeHeapAllocatedSize())
                 val outputDirectory = File(context.getExternalFilesDir(null), "r8-performance").apply { mkdirs() }
                 File(outputDirectory, "library-journey.json").writeText(result.toString(2))
-                logStage("R8_PERF_RESULT:$result")
+                val encodedResult = android.util.Base64.encodeToString(
+                    result.toString().toByteArray(Charsets.UTF_8),
+                    android.util.Base64.NO_WRAP,
+                )
+                val resultId = System.nanoTime()
+                val resultChunks = encodedResult.chunked(2_000)
+                resultChunks.forEachIndexed { index, chunk ->
+                    logStage("R8_PERF_RESULT_PART:$resultId:$index:${resultChunks.size}:$chunk")
+                }
             } finally {
                 application.unregisterActivityLifecycleCallbacks(frameMetricsLifecycleCallbacks)
                 synchronized(trackedWindows) {
