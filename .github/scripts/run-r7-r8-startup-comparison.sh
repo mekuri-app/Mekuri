@@ -179,9 +179,6 @@ data_sources {
       atrace_categories: "sched"
       atrace_categories: "freq"
       atrace_apps: "app.mekka.dev"
-      ftrace_events: "sched/sched_switch"
-      ftrace_events: "sched/sched_wakeup"
-      ftrace_events: "power/cpu_frequency"
     }
   }
 }
