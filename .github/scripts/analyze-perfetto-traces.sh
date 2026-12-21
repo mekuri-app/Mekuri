@@ -123,7 +123,7 @@ summary="$analysis_dir/summary.md"
   echo "Trace Processor: ${trace_processor_version} (SHA-256 verified). This automated summary is a triage aid; inspect the raw traces in Perfetto UI before attributing causality."
   echo
   for version in r7 r8; do
-    trace="$output_root/$version/scroll-trace/populated-library.pftrace"
+    trace="$output_root/r7-r8-comparison/$version/scroll-trace/populated-library.pftrace"
     echo "## ${version^^}"
     echo
     if [[ ! -s $trace ]]; then
