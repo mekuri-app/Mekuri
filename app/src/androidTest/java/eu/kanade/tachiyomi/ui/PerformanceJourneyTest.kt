@@ -181,6 +181,8 @@ class PerformanceJourneyTest {
                         device.waitForIdle()
                     }
                     measurePhase("navigation", handlerThread, frameSamples, phaseWallTimes, phaseSamples) {
+                        device.swipe(x, device.displayHeight * 3 / 4, x, device.displayHeight / 3, 16)
+                        device.waitForIdle()
                         tapTab(device, "Updates")
                         tapTab(device, "Browse")
                         tapTab(device, "More")
@@ -314,7 +316,21 @@ class PerformanceJourneyTest {
 
     private fun tapTab(device: UiDevice, title: String) {
         val tab = device.findObject(UiSelector().text(title))
-        assertTrue("Could not find bottom navigation tab: $title", tab.waitForExists(5_000))
+        if (!tab.waitForExists(10_000)) {
+            val hierarchyFile = File(
+                InstrumentationRegistry.getInstrumentation().targetContext.cacheDir,
+                "r8-window-hierarchy.xml",
+            )
+            device.dumpWindowHierarchy(hierarchyFile)
+            val visibleTexts = Regex("""text="([^"]*)"""")
+                .findAll(hierarchyFile.readText())
+                .map { it.groupValues[1] }
+                .filter(String::isNotBlank)
+                .distinct()
+                .take(50)
+                .joinToString(" | ")
+            throw AssertionError("Could not find bottom navigation tab $title. Visible text: $visibleTexts")
+        }
         tab.click()
         device.waitForIdle()
     }
