@@ -302,7 +302,8 @@ class PerformanceJourneyTest {
                 }
                 device.waitForIdle()
                 waitForFixture(device, activityEvents)
-                logStage("library_visible; starting_interaction_measurements")
+                val traceOnly = InstrumentationRegistry.getArguments().getString("traceOnly") == "true"
+                logStage("library_visible; starting_interaction_measurements traceOnly=$traceOnly")
                 flushFrameCallbacks(handlerThread)
                 frameSamples.clear()
                 synchronized(droppedFrames) { droppedFrames[0] = 0 }
@@ -327,7 +328,7 @@ class PerformanceJourneyTest {
                                 navigationFailureContext(instrumentation, context, activityEvents),
                         )
                     }
-                    if (repetition == 0) {
+                    if (!traceOnly && repetition == 0) {
                         measurePhase("details", handlerThread, frameSamples, phaseWallTimes, phaseSamples) {
                             val firstTitle = waitForFixture(device, activityEvents)
                             val selectedTitle = firstTitle.text
@@ -339,35 +340,37 @@ class PerformanceJourneyTest {
                             assertTrue("Library was not restored after manga details", waitForFixture(device, activityEvents).exists())
                         }
                     }
-                    measurePhase("navigation", handlerThread, frameSamples, phaseWallTimes, phaseSamples) {
-                        device.swipe(x, device.displayHeight * 3 / 4, x, device.displayHeight / 3, 16)
-                        device.waitForIdle()
-                        tapTab(device, "Updates")
-                        tapTab(device, "Browse")
-                        tapTab(device, "More")
-                        tapTab(device, "Library")
-                        repeat(4) {
-                            device.swipe(x, device.displayHeight * 4 / 5, x, device.displayHeight / 3, 16)
+                    if (!traceOnly) {
+                        measurePhase("navigation", handlerThread, frameSamples, phaseWallTimes, phaseSamples) {
+                            device.swipe(x, device.displayHeight * 3 / 4, x, device.displayHeight / 3, 16)
+                            device.waitForIdle()
+                            tapTab(device, "Updates")
+                            tapTab(device, "Browse")
+                            tapTab(device, "More")
+                            tapTab(device, "Library")
+                            repeat(4) {
+                                device.swipe(x, device.displayHeight * 4 / 5, x, device.displayHeight / 3, 16)
+                            }
+                            device.waitForIdle()
                         }
-                        device.waitForIdle()
-                    }
-                    measurePhase("background_resume", handlerThread, frameSamples, phaseWallTimes, phaseSamples) {
-                        device.pressHome()
-                        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-                        assertTrue("Launcher activity was not found", launchIntent != null)
-                        launchIntent!!.addFlags(
-                            android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
-                                android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                                android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP,
-                        )
-                        context.startActivity(launchIntent)
-                        device.waitForIdle()
-                        assertTrue("Library was not restored after background resume", waitForFixture(device, activityEvents).exists())
-                    }
-                    measurePhase("activity_recreation", handlerThread, frameSamples, phaseWallTimes, phaseSamples) {
-                        scenario.recreate()
-                        device.waitForIdle()
-                        assertTrue("Library state was lost after recreation", waitForFixture(device, activityEvents).exists())
+                        measurePhase("background_resume", handlerThread, frameSamples, phaseWallTimes, phaseSamples) {
+                            device.pressHome()
+                            val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+                            assertTrue("Launcher activity was not found", launchIntent != null)
+                            launchIntent!!.addFlags(
+                                android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+                                    android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                    android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP,
+                            )
+                            context.startActivity(launchIntent)
+                            device.waitForIdle()
+                            assertTrue("Library was not restored after background resume", waitForFixture(device, activityEvents).exists())
+                        }
+                        measurePhase("activity_recreation", handlerThread, frameSamples, phaseWallTimes, phaseSamples) {
+                            scenario.recreate()
+                            device.waitForIdle()
+                            assertTrue("Library state was lost after recreation", waitForFixture(device, activityEvents).exists())
+                        }
                     }
                     logStage("journey_repetition_complete index=${repetition + 1}")
                 }

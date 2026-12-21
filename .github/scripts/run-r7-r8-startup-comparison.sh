@@ -161,7 +161,6 @@ run_populated_journey_with_perfetto() {
   local version="$1"
   shift
   local trace_dir="$comparison_root/$version/scroll-trace"
-  local remote_config="/data/local/tmp/mekuri-${version}-scroll-perfetto.pbtxt"
   local remote_trace="/data/local/tmp/mekuri-${version}-scroll-perfetto.pftrace"
   mkdir -p "$trace_dir"
   cat > "$trace_dir/perfetto-config.pbtxt" <<'EOF'
@@ -184,7 +183,6 @@ data_sources {
 }
 duration_ms: 60000
 EOF
-  adb push "$trace_dir/perfetto-config.pbtxt" "$remote_config" >/dev/null
   adb shell rm -f "$remote_trace"
   adb logcat -c
   (
@@ -194,7 +192,7 @@ EOF
       while IFS= read -r line; do
         if [[ $line == *"library_visible; starting_interaction_measurements"* ]]; then
           printf 'Perfetto capture started at library_visible for %s\n' "$version" > "$trace_dir/capture-status.txt"
-          if adb shell perfetto --txt -c "$remote_config" -o "$remote_trace" > "$trace_dir/perfetto.log" 2>&1; then
+          if adb shell perfetto -c - --txt -o "$remote_trace" < "$trace_dir/perfetto-config.pbtxt" > "$trace_dir/perfetto.log" 2>&1; then
             printf 'Perfetto command completed successfully\n' >> "$trace_dir/capture-status.txt"
           else
             printf 'Perfetto command failed with exit code %s; see perfetto.log\n' "$?" >> "$trace_dir/capture-status.txt"
@@ -223,7 +221,7 @@ EOF
     trace_diagnostic=$(tail -n 4 "$trace_dir/perfetto.log" 2>/dev/null | tr '\n' ';' | cut -c1-700)
     echo "::notice title=Perfetto $version scroll trace::captured=false; details=$trace_diagnostic; see $version/scroll-trace/perfetto.log in the CI artifact"
   fi
-  adb shell rm -f "$remote_config" "$remote_trace" >/dev/null 2>&1 || true
+  adb shell rm -f "$remote_trace" >/dev/null 2>&1 || true
   return "$test_status"
 }
 
@@ -272,7 +270,8 @@ pull_reader_result r7
 (
   cd "$r7_worktree"
   run_populated_journey_with_perfetto r7 ./gradlew :app:connectedDebugAndroidTest --console=plain --stacktrace \
-    "-Pandroid.testInstrumentationRunnerArguments.class=eu.kanade.tachiyomi.ui.PerformanceJourneyTest#populatedLibraryScrollDetailsNavigationAndResume"
+    "-Pandroid.testInstrumentationRunnerArguments.class=eu.kanade.tachiyomi.ui.PerformanceJourneyTest#populatedLibraryScrollDetailsNavigationAndResume" \
+    "-Pandroid.testInstrumentationRunnerArguments.traceOnly=true"
 )
 r7_apk="$r7_worktree/app/build/outputs/apk/debug/app-x86_64-debug.apk"
 [[ -f $r7_apk ]] || { echo "Missing R7 debug APK after connected test: $r7_apk" >&2; exit 1; }
@@ -296,7 +295,8 @@ echo "Running R8 instrumentation regressions and the populated-library journey (
 pull_journey_result r8
 pull_reader_result r8
 run_populated_journey_with_perfetto r8 ./gradlew :app:connectedDebugAndroidTest --console=plain --stacktrace \
-  "-Pandroid.testInstrumentationRunnerArguments.class=eu.kanade.tachiyomi.ui.PerformanceJourneyTest#populatedLibraryScrollDetailsNavigationAndResume"
+  "-Pandroid.testInstrumentationRunnerArguments.class=eu.kanade.tachiyomi.ui.PerformanceJourneyTest#populatedLibraryScrollDetailsNavigationAndResume" \
+  "-Pandroid.testInstrumentationRunnerArguments.traceOnly=true"
 run_diagnostics r8 "$candidate_apk"
 
 python3 .github/scripts/compare_populated_journey.py \
