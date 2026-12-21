@@ -1,9 +1,12 @@
 package eu.kanade.tachiyomi.ui
 
 // KMK -->
+import android.app.Activity
+import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Build
+import android.os.Bundle
 import android.os.Debug
 import android.os.Handler
 import android.os.HandlerThread
@@ -107,8 +110,6 @@ class PerformanceJourneyTest {
             logStage("fixtures_ready manga=${fixtureManga.size} chapters=${fixtureManga.size * CHAPTERS_PER_MANGA}")
 
             val device = UiDevice.getInstance(instrumentation)
-            val scenario = ActivityScenario.launch(MainActivity::class.java)
-            logStage("main_activity_resumed")
             val handlerThread = HandlerThread("r8-frame-metrics").apply { start() }
             val frameSamples = Collections.synchronizedList(mutableListOf<FrameSample>())
             val droppedFrames = intArrayOf(0)
@@ -125,11 +126,29 @@ class PerformanceJourneyTest {
                 synchronized(droppedFrames) { droppedFrames[0] += dropCount }
             }
             val refreshRate = FloatArray(1)
+            val trackedWindows = Collections.synchronizedSet(mutableSetOf<Window>())
+            val application = context.applicationContext as Application
+            val frameMetricsLifecycleCallbacks = object : Application.ActivityLifecycleCallbacks {
+                override fun onActivityResumed(activity: Activity) {
+                    if (activity is MainActivity && trackedWindows.add(activity.window)) {
+                        activity.window.addOnFrameMetricsAvailableListener(listener, Handler(handlerThread.looper))
+                    }
+                }
 
+                override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+                override fun onActivityStarted(activity: Activity) = Unit
+                override fun onActivityPaused(activity: Activity) = Unit
+                override fun onActivityStopped(activity: Activity) = Unit
+                override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+                override fun onActivityDestroyed(activity: Activity) = Unit
+            }
+
+            application.registerActivityLifecycleCallbacks(frameMetricsLifecycleCallbacks)
+            val scenario = ActivityScenario.launch(MainActivity::class.java)
+            logStage("main_activity_resumed")
             try {
                 scenario.onActivity { activity ->
                     refreshRate[0] = activity.window.decorView.display?.refreshRate ?: 60f
-                    activity.window.addOnFrameMetricsAvailableListener(listener, Handler(handlerThread.looper))
                 }
                 device.waitForIdle()
                 waitForFixture(device)
@@ -182,9 +201,6 @@ class PerformanceJourneyTest {
                     }
                     measurePhase("activity_recreation", handlerThread, frameSamples, phaseWallTimes, phaseSamples) {
                         scenario.recreate()
-                        scenario.onActivity { activity ->
-                            activity.window.addOnFrameMetricsAvailableListener(listener, Handler(handlerThread.looper))
-                        }
                         device.waitForIdle()
                         assertTrue("Library state was lost after recreation", waitForFixture(device).exists())
                     }
@@ -237,8 +253,10 @@ class PerformanceJourneyTest {
                 File(outputDirectory, "library-journey.json").writeText(result.toString(2))
                 logStage("R8_PERF_RESULT:$result")
             } finally {
-                scenario.onActivity { activity ->
-                    activity.window.removeOnFrameMetricsAvailableListener(listener)
+                application.unregisterActivityLifecycleCallbacks(frameMetricsLifecycleCallbacks)
+                synchronized(trackedWindows) {
+                    trackedWindows.forEach { it.removeOnFrameMetricsAvailableListener(listener) }
+                    trackedWindows.clear()
                 }
                 scenario.close()
                 handlerThread.quitSafely()
