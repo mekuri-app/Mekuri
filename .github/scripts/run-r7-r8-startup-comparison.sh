@@ -161,7 +161,7 @@ run_populated_journey_with_perfetto() {
   local version="$1"
   shift
   local trace_dir="$comparison_root/$version/scroll-trace"
-  local remote_trace="/data/local/tmp/mekuri-${version}-scroll-perfetto.pftrace"
+  local remote_trace="/data/misc/perfetto-traces/mekuri-${version}-scroll-perfetto.pftrace"
   mkdir -p "$trace_dir"
   cat > "$trace_dir/perfetto-config.pbtxt" <<'EOF'
 buffers { size_kb: 32768 fill_policy: RING_BUFFER }
@@ -283,7 +283,8 @@ run_diagnostics() {
 
   # Give both versions an empty, equivalent app-data state on the same emulator.
   adb uninstall app.mekka.dev >/dev/null 2>&1 || true
-  MEKURI_STARTUP_DIAGNOSTICS_APK="$apk" \
+  MEKURI_EMIT_GITHUB_NOTICES=0 \
+    MEKURI_STARTUP_DIAGNOSTICS_APK="$apk" \
     MEKURI_STARTUP_DIAGNOSTICS_DIR="$output" \
     MEKURI_SKIP_READER_TESTS=true \
     bash .github/scripts/run-startup-diagnostics.sh
