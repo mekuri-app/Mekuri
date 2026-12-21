@@ -69,11 +69,18 @@ class LibraryScreenModelStateTest {
         val state = state(items, mapOf(categoryA to items.map { it.id }))
         val executor = Executors.newFixedThreadPool(8)
         try {
-            val results = (1..32).map {
-                executor.submit<List<Long>> { state.getItemsForCategory(categoryA).map { item -> item.id } }
+            val ids = items.map { it.id }
+            val results = (0..31).map { index ->
+                val category = if (index % 2 == 0) categoryA else categoryB
+                val expected = if (index % 2 == 0) ids else ids.reversed()
+                val grouped = mapOf(category to expected)
+                expected to executor.submit<List<Long>> {
+                    state.copy(groupedFavorites = grouped)
+                        .getItemsForCategoryId(category.id)
+                        .map { item -> item.id }
+                }
             }
-            val expected = items.map { it.id }
-            results.forEach { assertEquals(expected, it.get()) }
+            results.forEach { (expected, future) -> assertEquals(expected, future.get()) }
             assertSame(state.getItemsForCategory(categoryA), state.getItemsForCategory(categoryA))
             assertEquals(2_000, state.getItemsForCategory(categoryA).size)
         } finally {

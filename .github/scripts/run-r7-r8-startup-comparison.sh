@@ -210,9 +210,13 @@ EOF
   fi
   wait "$watcher_pid" || true
   if adb pull "$remote_trace" "$trace_dir/populated-library.pftrace" >> "$trace_dir/perfetto.log" 2>&1; then
-    printf 'trace pulled; inspect with Perfetto UI, Android 14 FrameTimeline, sched and gfx tracks\n' >> "$trace_dir/capture-status.txt"
+    local trace_bytes
+    trace_bytes=$(wc -c < "$trace_dir/populated-library.pftrace" | tr -d ' ')
+    printf 'trace pulled; inspect with Perfetto UI, Android 14 FrameTimeline, sched and gfx tracks; bytes=%s\n' "$trace_bytes" >> "$trace_dir/capture-status.txt"
+    echo "::notice title=Perfetto $version scroll trace::captured=true; bytes=$trace_bytes; artifact=$version/scroll-trace/populated-library.pftrace"
   else
     printf 'Perfetto unavailable or trace did not finish; see perfetto.log\n' > "$trace_dir/capture-status.txt"
+    echo "::notice title=Perfetto $version scroll trace::captured=false; see $version/scroll-trace/perfetto.log in the CI artifact"
   fi
   adb shell rm -f "$remote_config" "$remote_trace" >/dev/null 2>&1 || true
   return "$test_status"
