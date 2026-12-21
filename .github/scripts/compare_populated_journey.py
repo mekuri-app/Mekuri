@@ -22,7 +22,7 @@ METRICS = (
     ("Library scroll workload", "phase_library_scroll_ms", "phase_library_scroll_ms", "ms", None),
     ("Manga details workload", "phase_details_ms", "phase_details_ms", "ms", None),
     ("Tab navigation workload", "phase_navigation_ms", "phase_navigation_ms", "ms", None),
-    ("Background / resume", "phase_background_resume_ms", "phase_background_resume_ms", "ms", None),
+    ("Activity stop/resume", "phase_background_resume_ms", "phase_background_resume_ms", "ms", None),
     ("Activity recreation", "phase_activity_recreation_ms", "phase_activity_recreation_ms", "ms", None),
     ("Library scroll frame p95", "phase_library_scroll_frame_p95_ms", "frame_p95_ms", "ms", "library_scroll"),
     ("Library scroll deadline jank", "phase_library_scroll_android_deadline_janky_percent", "android_deadline_janky_percent", "%", "library_scroll"),
@@ -40,7 +40,7 @@ PHASE_LABELS = {
     "library_scroll": "Library scroll",
     "details": "Manga details",
     "navigation": "Navigation",
-    "background_resume": "Background/resume",
+    "background_resume": "Activity stop/resume",
     "activity_recreation": "Activity recreation",
 }
 METRICS += tuple(
@@ -129,13 +129,13 @@ def render(result: dict, r7_sha: str, r8_sha: str) -> str:
     lines = [
         "# R7 vs R8 populated-library interaction profile",
         "",
-        "Each app version seeded the same disposable 160-manga / 2,240-chapter library with generated local covers and completed three consecutive interaction repetitions on the same CI emulator. Each repetition measured library scrolling, manga details, tab navigation, background/resume, and activity recreation separately. Android `Window.FrameMetrics` were collected only inside these action windows; phase wall times are the median of three UI Automator action durations. This is repeated within one app install/process per version, not three independent installs or a statistically powered physical-device result.",
+        "Each app version seeded the same disposable 160-manga / 2,240-chapter library with generated local covers and completed three consecutive interaction repetitions on the same CI emulator. Each repetition measured library scrolling, manga details, tab navigation, ActivityScenario stop/resume, and activity recreation separately. Android `Window.FrameMetrics` were collected only inside these action windows; phase wall times are the median of three UI Automator action durations. This is repeated within one app install/process per version, not three independent installs or a statistically powered physical-device result.",
         "",
         f"- R7 commit: `{r7_sha}`; frame samples: {result['r7_frame_count']}.",
         f"- R8 commit: `{r8_sha}`; frame samples: {result['r8_frame_count']}.",
         f"- Emulator refresh rate: R7 {result['r7_refresh_rate_hz']} Hz; R8 {result['r8_refresh_rate_hz']} Hz; same rate: `{str(result['same_refresh_rate']).lower()}`.",
         f"- Fixture/repetition workload matches: `{str(result['same_workload']).lower()}` (R7 {result['fixture_manga_count']} manga / {result['fixture_chapter_count']} chapters / {result['r7_journey_repetitions']} repetitions; R8 {result['r8_fixture_manga_count']} manga / {result['r8_fixture_chapter_count']} chapters / {result['r8_journey_repetitions']} repetitions).",
-        "- Frame p50/p90/p95/p99 use nearest-rank percentiles over positive `FrameMetrics.TOTAL_DURATION` samples captured between phase callback barriers. Frames outside the timed interaction phases are excluded; system/UI Automator wait and input overhead within phases remain included. Per-phase samples from the three repetitions are pooled; only wall-clock phase times are medians across repetitions.",
+        "- The stop/resume phase uses `ActivityScenario` lifecycle transitions in the existing task; it is not a launcher/recents round trip or process-cold resume. Frame p50/p90/p95/p99 use nearest-rank percentiles over positive `FrameMetrics.TOTAL_DURATION` samples captured between phase callback barriers. Frames outside the timed interaction phases are excluded; system/UI Automator wait and input overhead within phases remain included. Per-phase samples from the three repetitions are pooled; only wall-clock phase times are medians across repetitions.",
         "- Nominal-budget exceedance is `TOTAL_DURATION > 1 / reported_refresh_rate`; Android deadline jank is separately reported as `TOTAL_DURATION > FrameMetrics.DEADLINE` when the API 31+ deadline metric is available. This is app-window FrameMetrics evidence, not a Perfetto FrameTimeline trace or a physical-device result.",
         "- Dropped FrameMetrics callbacks are instrumentation sample loss, not dropped display frames. Emulator GPU/display emulation and test automation can dominate results; callback instrumentation and repeated journeys add overhead.",
         "- Process PSS and native-heap allocation are end-of-journey snapshots; they are not peak memory or retained-heap attribution.",

@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.view.FrameMetrics
 import android.view.Window
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -194,17 +195,10 @@ class PerformanceJourneyTest {
                         device.waitForIdle()
                     }
                     measurePhase("background_resume", handlerThread, frameSamples, phaseWallTimes, phaseSamples) {
-                        device.pressHome()
-                        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-                        assertTrue("Launcher activity was not found", launchIntent != null)
-                        launchIntent!!.addFlags(
-                            android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
-                                android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                                android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP,
-                        )
-                        context.startActivity(launchIntent)
+                        scenario.moveToState(Lifecycle.State.CREATED)
+                        scenario.moveToState(Lifecycle.State.RESUMED)
                         device.waitForIdle()
-                        waitForFixture(device)
+                        assertTrue("Library was not restored after activity stop/resume", waitForFixture(device).exists())
                     }
                     measurePhase("activity_recreation", handlerThread, frameSamples, phaseWallTimes, phaseSamples) {
                         scenario.recreate()
