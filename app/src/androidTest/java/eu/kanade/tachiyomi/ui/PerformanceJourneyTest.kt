@@ -473,7 +473,12 @@ class PerformanceJourneyTest {
                 .distinct()
                 .take(50)
                 .joinToString(" | ")
-            throw AssertionError("Timed out waiting for a visible fixture manga. Visible text: $visibleTexts")
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            val context = instrumentation.targetContext
+            throw AssertionError(
+                "Timed out waiting for a visible fixture manga. Visible text: $visibleTexts; " +
+                    navigationFailureContext(instrumentation, context, emptyList()),
+            )
         }
     }
 
