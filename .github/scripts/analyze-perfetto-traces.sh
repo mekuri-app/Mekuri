@@ -41,34 +41,41 @@ fi
 chmod +x "$trace_processor"
 
 cat > "$tmp_dir/frame-summary.sql" <<'SQL'
-INCLUDE PERFETTO MODULE android.frames.timeline;
-WITH app_frames AS (
-  SELECT dur
-  FROM android_frames
-  WHERE process_name GLOB 'app.mekka.dev*' AND dur > 0
-), ranked AS (
-  SELECT dur, row_number() OVER (ORDER BY dur) AS rank, count(*) OVER () AS total
-  FROM app_frames
+WITH frames AS (
+  SELECT
+    process.upid,
+    timeline.name AS vsync,
+    max(timeline.dur) AS dur,
+    max(timeline.jank_type GLOB '*App Deadline Missed*' OR timeline.jank_type GLOB '*App Resynced Jitter*') AS app_deadline_missed,
+    max(timeline.jank_type GLOB '*SurfaceFlinger CPU Deadline Missed*' OR timeline.jank_type GLOB '*SurfaceFlinger GPU Deadline Missed*' OR timeline.jank_type GLOB '*SurfaceFlinger Scheduling*' OR timeline.jank_type GLOB '*DequeueBuffer Delay*') AS compositor_or_buffer_jank
+  FROM actual_frame_timeline_slice AS timeline
+  JOIN process ON process.upid = timeline.upid
+  WHERE process.name GLOB 'app.mekka.dev*'
+  GROUP BY process.upid, timeline.name
 )
 SELECT
+  process.name AS process_name,
   count(*) AS frames,
-  round(avg(dur) / 1e6, 3) AS mean_frame_ms,
-  round(max(CASE WHEN rank = (total * 95 + 99) / 100 THEN dur END) / 1e6, 3) AS p95_frame_ms,
-  round(max(dur) / 1e6, 3) AS max_frame_ms,
-  sum(CASE WHEN dur > 16666667 THEN 1 ELSE 0 END) AS over_16_67ms,
-  sum(CASE WHEN dur > 33333333 THEN 1 ELSE 0 END) AS over_33_33ms
-FROM ranked;
+  round(avg(frames.dur) / 1e6, 3) AS mean_frame_ms,
+  round(percentile(frames.dur, 95) / 1e6, 3) AS p95_frame_ms,
+  round(max(frames.dur) / 1e6, 3) AS max_frame_ms,
+  sum(CASE WHEN frames.dur > 16666667 THEN 1 ELSE 0 END) AS over_16_67ms,
+  sum(CASE WHEN frames.dur > 33333333 THEN 1 ELSE 0 END) AS over_33_33ms,
+  sum(frames.app_deadline_missed) AS app_deadline_missed,
+  sum(frames.compositor_or_buffer_jank) AS compositor_or_buffer_jank
+FROM frames
+JOIN process USING (upid)
+GROUP BY process.name;
 SQL
 
 cat > "$tmp_dir/frame-process-summary.sql" <<'SQL'
-INCLUDE PERFETTO MODULE android.frames.timeline;
 SELECT
-  process_name,
-  count(*) AS frames,
-  round(max(dur) / 1e6, 3) AS max_frame_ms
-FROM android_frames
-WHERE dur > 0
-GROUP BY process_name
+  process.name AS process_name,
+  count(DISTINCT timeline.name) AS frames,
+  round(max(timeline.dur) / 1e6, 3) AS max_frame_ms
+FROM actual_frame_timeline_slice AS timeline
+JOIN process ON process.upid = timeline.upid
+GROUP BY process.name
 ORDER BY frames DESC
 LIMIT 20;
 SQL
