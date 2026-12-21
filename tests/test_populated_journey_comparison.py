@@ -35,6 +35,9 @@ class PopulatedJourneyComparisonTest(unittest.TestCase):
             "native_heap_allocated_bytes": 1000,
             "elapsed_ms": 8000,
             "android_deadline_janky_percent": 12.0,
+            "frame_android_deadline_p50_ms": 18.0,
+            "frame_android_deadline_p95_ms": 24.0,
+            "frames_over_nominal_budget_within_android_deadline_percent": 70.0,
             "frame_unknown_delay_p95_ms": 0.5,
             "frame_input_handling_p95_ms": 0.2,
             "frame_animation_p95_ms": 0.3,
@@ -51,6 +54,9 @@ class PopulatedJourneyComparisonTest(unittest.TestCase):
                     "frame_p95_ms": p95,
                     "frame_p99_ms": p95 + 1.0,
                     "android_deadline_janky_percent": jank,
+                    "frame_android_deadline_p50_ms": 18.0,
+                    "frame_android_deadline_p95_ms": 24.0,
+                    "frames_over_nominal_budget_within_android_deadline_percent": 70.0,
                     "frame_unknown_delay_p95_ms": 0.5,
                     "frame_input_handling_p95_ms": 0.2,
                     "frame_animation_p95_ms": 0.3,
@@ -96,6 +102,10 @@ class PopulatedJourneyComparisonTest(unittest.TestCase):
         self.assertIn("same_workload=true", notice)
         self.assertIn("frame_p95=R7 20 ms / R8 18 ms", notice)
         self.assertIn("android_deadline_jank=R7 12 % / R8 12 %", notice)
+        self.assertIn("deadline_p95=R7 24 ms / R8 24 ms", notice)
+        self.assertIn("nominal_overrun_within_deadline=R7 70 % / R8 70 %", notice)
+        self.assertIn("scroll_deadline_p95=R7 24 ms / R8 24 ms", notice)
+        self.assertIn("scroll_nominal_overrun_within_deadline=R7 70 % / R8 70 %", notice)
         self.assertIn("scroll_layout_draw_p95=R7 1.2 ms / R8 1.2 ms / R7 2.3 ms / R8 2.3 ms", notice)
         self.assertIn("end_pss=R7 10000 KB / R8 11000 KB", notice)
         self.assertIn("navigation=R7 1500 ms / R8 1500 ms", notice)
@@ -118,7 +128,7 @@ class PopulatedJourneyComparisonTest(unittest.TestCase):
         markdown = comparison.render(result, "r7-sha", "r8-sha")
         self.assertIn("not three independent installs or a statistically powered physical-device result", markdown)
         self.assertIn("UI Automator action durations", markdown)
-        self.assertIn("not a Perfetto FrameTimeline trace", markdown)
+        self.assertIn("SurfaceFlinger FrameTimeline plus sched/gfx/view events", markdown)
         self.assertIn("not peak memory", markdown)
         self.assertIn("R7 commit: `r7-sha`", markdown)
 

@@ -394,9 +394,34 @@ class PerformanceJourneyTest {
                     .put("refresh_rate_hz", refreshRate[0].toDouble())
                     .put("frame_count", durations.size)
                     .put("frames_over_refresh_budget", durations.count { it > frameBudgetNs })
-                    .put("android_deadline_sample_count", overallFrameMetrics.getInt("android_deadline_sample_count"))
-                    .put("android_deadline_janky_frames", overallFrameMetrics.opt("android_deadline_janky_frames"))
-                    .put("android_deadline_janky_percent", overallFrameMetrics.opt("android_deadline_janky_percent"))
+                    .put(
+                        "android_deadline_sample_count",
+                        overallFrameMetrics.getInt("android_deadline_sample_count"),
+                    )
+                    .put(
+                        "frames_over_nominal_budget_within_android_deadline",
+                        overallFrameMetrics.opt("frames_over_nominal_budget_within_android_deadline"),
+                    )
+                    .put(
+                        "frames_over_nominal_budget_within_android_deadline_percent",
+                        overallFrameMetrics.opt("frames_over_nominal_budget_within_android_deadline_percent"),
+                    )
+                    .put(
+                        "frame_android_deadline_p50_ms",
+                        overallFrameMetrics.opt("frame_android_deadline_p50_ms"),
+                    )
+                    .put(
+                        "frame_android_deadline_p95_ms",
+                        overallFrameMetrics.opt("frame_android_deadline_p95_ms"),
+                    )
+                    .put(
+                        "android_deadline_janky_frames",
+                        overallFrameMetrics.opt("android_deadline_janky_frames"),
+                    )
+                    .put(
+                        "android_deadline_janky_percent",
+                        overallFrameMetrics.opt("android_deadline_janky_percent"),
+                    )
                     .put(
                         "frames_over_refresh_budget_percent",
                         if (durations.isEmpty()) {
@@ -576,8 +601,12 @@ class PerformanceJourneyTest {
     private fun summarizeFrames(samples: List<FrameSample>, refreshRateHz: Float): JSONObject {
         val durations = samples.map { it.totalDurationNs }.sorted()
         val deadlineSamples = samples.filter { it.deadlineNs != null }
+        val deadlines = deadlineSamples.mapNotNull { it.deadlineNs }.sorted()
         val jankyFrames = deadlineSamples.count { it.totalDurationNs > it.deadlineNs!! }
         val nominalBudgetNs = (1_000_000_000.0 / refreshRateHz).toLong()
+        val nominalOverrunWithinDeadlineFrames = deadlineSamples.count {
+            it.totalDurationNs > nominalBudgetNs && it.totalDurationNs <= it.deadlineNs!!
+        }
         fun stageP95(selector: (FrameSample) -> Long) =
             percentileMs(samples.map(selector).sorted(), 0.95)
 
@@ -587,6 +616,8 @@ class PerformanceJourneyTest {
             .put("frame_p90_ms", percentileMs(durations, 0.90))
             .put("frame_p95_ms", percentileMs(durations, 0.95))
             .put("frame_p99_ms", percentileMs(durations, 0.99))
+            .put("frame_android_deadline_p50_ms", percentileMs(deadlines, 0.50))
+            .put("frame_android_deadline_p95_ms", percentileMs(deadlines, 0.95))
             .put("frame_unknown_delay_p95_ms", stageP95(FrameSample::unknownDelayNs))
             .put("frame_input_handling_p95_ms", stageP95(FrameSample::inputHandlingNs))
             .put("frame_animation_p95_ms", stageP95(FrameSample::animationNs))
@@ -605,6 +636,18 @@ class PerformanceJourneyTest {
                 },
             )
             .put("android_deadline_sample_count", deadlineSamples.size)
+            .put(
+                "frames_over_nominal_budget_within_android_deadline",
+                if (deadlineSamples.isEmpty()) JSONObject.NULL else nominalOverrunWithinDeadlineFrames,
+            )
+            .put(
+                "frames_over_nominal_budget_within_android_deadline_percent",
+                if (deadlineSamples.isEmpty()) {
+                    JSONObject.NULL
+                } else {
+                    nominalOverrunWithinDeadlineFrames * 100.0 / deadlineSamples.size
+                },
+            )
             .put("android_deadline_janky_frames", if (deadlineSamples.isEmpty()) JSONObject.NULL else jankyFrames)
             .put(
                 "android_deadline_janky_percent",

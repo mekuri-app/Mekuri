@@ -15,6 +15,9 @@ METRICS = (
     ("Frame p90", "frame_p90_ms", "frame_p90_ms", "ms", None),
     ("Frame p95", "frame_p95_ms", "frame_p95_ms", "ms", None),
     ("Frame p99", "frame_p99_ms", "frame_p99_ms", "ms", None),
+    ("Android frame deadline p50", "frame_android_deadline_p50_ms", "frame_android_deadline_p50_ms", "ms", None),
+    ("Android frame deadline p95", "frame_android_deadline_p95_ms", "frame_android_deadline_p95_ms", "ms", None),
+    ("Frames over nominal budget but within Android deadline", "frames_over_nominal_budget_within_android_deadline_percent", "frames_over_nominal_budget_within_android_deadline_percent", "%", None),
     ("Frame unknown-delay p95", "frame_unknown_delay_p95_ms", "frame_unknown_delay_p95_ms", "ms", None),
     ("Frame input-handling p95", "frame_input_handling_p95_ms", "frame_input_handling_p95_ms", "ms", None),
     ("Frame animation p95", "frame_animation_p95_ms", "frame_animation_p95_ms", "ms", None),
@@ -34,6 +37,8 @@ METRICS = (
     ("Activity recreation", "phase_activity_recreation_ms", "phase_activity_recreation_ms", "ms", None),
     ("Library scroll frame p95", "phase_library_scroll_frame_p95_ms", "frame_p95_ms", "ms", "library_scroll"),
     ("Library scroll deadline jank", "phase_library_scroll_android_deadline_janky_percent", "android_deadline_janky_percent", "%", "library_scroll"),
+    ("Library scroll Android deadline p95", "phase_library_scroll_frame_android_deadline_p95_ms", "frame_android_deadline_p95_ms", "ms", "library_scroll"),
+    ("Library scroll nominal overrun within deadline", "phase_library_scroll_frames_over_nominal_budget_within_android_deadline_percent", "frames_over_nominal_budget_within_android_deadline_percent", "%", "library_scroll"),
     ("Manga details frame p95", "phase_details_frame_p95_ms", "frame_p95_ms", "ms", "details"),
     ("Manga details deadline jank", "phase_details_android_deadline_janky_percent", "android_deadline_janky_percent", "%", "details"),
     ("Navigation frame p95", "phase_navigation_frame_p95_ms", "frame_p95_ms", "ms", "navigation"),
@@ -150,8 +155,12 @@ def compact_notice(result: dict) -> str:
         f"frame_p95={metric('frame_p95_ms')}; "
         f"over_refresh_budget={metric('frames_over_refresh_budget_percent')}; "
         f"android_deadline_jank={metric('android_deadline_janky_percent')}; "
+        f"deadline_p95={metric('frame_android_deadline_p95_ms')}; "
+        f"nominal_overrun_within_deadline={metric('frames_over_nominal_budget_within_android_deadline_percent')}; "
         f"scroll_p95={metric('phase_library_scroll_frame_p95_ms')}; "
         f"scroll_deadline_jank={metric('phase_library_scroll_android_deadline_janky_percent')}; "
+        f"scroll_deadline_p95={metric('phase_library_scroll_frame_android_deadline_p95_ms')}; "
+        f"scroll_nominal_overrun_within_deadline={metric('phase_library_scroll_frames_over_nominal_budget_within_android_deadline_percent')}; "
         f"scroll_layout_draw_p95={metric('phase_library_scroll_layout_measure_p95_ms')} / {metric('phase_library_scroll_draw_p95_ms')}; "
         f"scroll_sync_swap_p95={metric('phase_library_scroll_sync_p95_ms')} / {metric('phase_library_scroll_swap_buffers_p95_ms')}; "
         f"end_pss={metric('process_pss_kb')}; "
@@ -171,7 +180,8 @@ def render(result: dict, r7_sha: str, r8_sha: str) -> str:
         f"- Emulator refresh rate: R7 {result['r7_refresh_rate_hz']} Hz; R8 {result['r8_refresh_rate_hz']} Hz; same rate: `{str(result['same_refresh_rate']).lower()}`.",
         f"- Fixture/repetition workload matches: `{str(result['same_workload']).lower()}` (R7 {result['fixture_manga_count']} manga / {result['fixture_chapter_count']} chapters / {result['r7_journey_repetitions']} repetitions; R8 {result['r8_fixture_manga_count']} manga / {result['r8_fixture_chapter_count']} chapters / {result['r8_journey_repetitions']} repetitions).",
         "- Frame p50/p90/p95/p99 use nearest-rank percentiles over positive `FrameMetrics.TOTAL_DURATION` samples captured between phase callback barriers. Frames outside the timed interaction phases are excluded; system/UI Automator wait and input overhead within phases remain included. Per-phase samples from the three repetitions are pooled; only wall-clock phase times are medians across repetitions.",
-        "- Nominal-budget exceedance is `TOTAL_DURATION > 1 / reported_refresh_rate`; Android deadline jank is separately reported as `TOTAL_DURATION > FrameMetrics.DEADLINE` when the API 31+ deadline metric is available. The FrameMetrics layout/measure, draw, sync, command-issue and swap-buffers durations are per-window stage breakdowns, not thread-attributed CPU/GPU timings; use a system trace for attribution. This is not a Perfetto FrameTimeline trace or a physical-device result.",
+        "- Nominal-budget exceedance is `TOTAL_DURATION > 1 / reported_refresh_rate`; Android deadline jank is `TOTAL_DURATION > FrameMetrics.DEADLINE` when the API 31+ metric is available. Deadline p50/p95 and frames that exceed the nominal budget but remain within Android's reported deadline are shown separately; this explains the metric gap but does not prove on-screen presentation timing. FrameMetrics layout/measure, draw, sync, command-issue and swap-buffers are per-window stage durations, not thread-attributed CPU/GPU timings.",
+        "- Separate diagnostic-only Perfetto captures are attempted for R7 and R8 with SurfaceFlinger FrameTimeline plus sched/gfx/view events; they run after the paired FrameMetrics measurements to keep tracing overhead out of those numbers. See the CI artifact's `r7/scroll-trace` and `r8/scroll-trace` directories. Emulator-only; not a physical-device result.",
         "- Dropped FrameMetrics callbacks are instrumentation sample loss, not dropped display frames. Emulator GPU/display emulation and test automation can dominate results; callback instrumentation and repeated journeys add overhead.",
         "- Process PSS and native-heap allocation are end-of-journey snapshots; they are not peak memory or retained-heap attribution.",
         "",
