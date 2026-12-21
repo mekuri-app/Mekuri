@@ -1,0 +1,195 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+# Generate a compact, reproducible first-pass analysis for the paired Android 14 scroll traces.
+# Full traces remain available as CI artifacts for interactive Perfetto UI inspection.
+
+output_root="${1:-macrobenchmark/build/startup-diagnostics}"
+trace_processor_version="v60.0"
+trace_processor_sha256="62c848fba22e66fb870e2832f697ba0a6a7ce91305b2b16454dadf20051d8e10"
+analysis_dir="$output_root/perfetto-analysis"
+mkdir -p "$analysis_dir"
+
+warn() {
+  echo "::warning title=Perfetto SQL analysis::$*"
+}
+
+if ! command -v curl >/dev/null 2>&1 || ! command -v unzip >/dev/null 2>&1; then
+  warn "curl or unzip is unavailable; raw traces are retained without SQL analysis"
+  exit 0
+fi
+
+tmp_dir="$(mktemp -d)"
+trap 'rm -rf "$tmp_dir"' EXIT
+archive="$tmp_dir/linux-amd64.zip"
+if ! curl --fail --location --silent --show-error \
+  "https://github.com/google/perfetto/releases/download/${trace_processor_version}/linux-amd64.zip" \
+  --output "$archive"; then
+  warn "Could not download pinned Perfetto Trace Processor ${trace_processor_version}; raw traces are retained"
+  exit 0
+fi
+if ! printf '%s  %s\n' "$trace_processor_sha256" "$archive" | sha256sum --check --status; then
+  warn "Perfetto Trace Processor archive checksum mismatch; skipping analysis"
+  exit 0
+fi
+unzip -q "$archive" -d "$tmp_dir/bin"
+trace_processor="$(find "$tmp_dir/bin" -type f -name trace_processor_shell -print -quit)"
+if [[ -z $trace_processor ]]; then
+  warn "Pinned Perfetto archive did not contain trace_processor_shell"
+  exit 0
+fi
+chmod +x "$trace_processor"
+
+cat > "$tmp_dir/frame-summary.sql" <<'SQL'
+INCLUDE PERFETTO MODULE android.frames.timeline;
+WITH app_frames AS (
+  SELECT dur
+  FROM android_frames
+  WHERE process_name GLOB 'app.mekka.dev*' AND dur > 0
+), ranked AS (
+  SELECT dur, row_number() OVER (ORDER BY dur) AS rank, count(*) OVER () AS total
+  FROM app_frames
+)
+SELECT
+  count(*) AS frames,
+  round(avg(dur) / 1e6, 3) AS mean_frame_ms,
+  round(max(CASE WHEN rank = (total * 95 + 99) / 100 THEN dur END) / 1e6, 3) AS p95_frame_ms,
+  round(max(dur) / 1e6, 3) AS max_frame_ms,
+  sum(CASE WHEN dur > 16666667 THEN 1 ELSE 0 END) AS over_16_67ms,
+  sum(CASE WHEN dur > 33333333 THEN 1 ELSE 0 END) AS over_33_33ms
+FROM ranked;
+SQL
+
+cat > "$tmp_dir/slow-slices.sql" <<'SQL'
+INCLUDE PERFETTO MODULE slices.with_context;
+SELECT
+  thread_name,
+  name AS slice_name,
+  round(dur / 1e6, 3) AS duration_ms,
+  round(thread_dur / 1e6, 3) AS thread_cpu_ms,
+  round(ts / 1e6, 3) AS start_ms
+FROM thread_slice
+WHERE process_name GLOB 'app.mekka.dev*'
+  AND dur >= 3000000
+  AND (thread_name = 'main' OR lower(thread_name) GLOB '*renderthread*')
+ORDER BY dur DESC
+LIMIT 200;
+SQL
+
+cat > "$tmp_dir/thread-states.sql" <<'SQL'
+SELECT
+  process.name AS process_name,
+  thread.name AS thread_name,
+  thread_state.state AS scheduler_state,
+  count(*) AS intervals,
+  round(sum(thread_state.dur) / 1e6, 3) AS total_ms,
+  round(max(thread_state.dur) / 1e6, 3) AS longest_interval_ms
+FROM thread_state
+JOIN thread USING (utid)
+JOIN process USING (upid)
+WHERE process.name GLOB 'app.mekka.dev*'
+  AND (thread.name = 'main' OR lower(thread.name) GLOB '*renderthread*')
+GROUP BY process.name, thread.name, thread_state.state
+ORDER BY thread.name, total_ms DESC;
+SQL
+
+cat > "$tmp_dir/graphics-sync-slices.sql" <<'SQL'
+INCLUDE PERFETTO MODULE slices.with_context;
+SELECT
+  process_name,
+  coalesce(thread_name, track_name) AS thread_or_track,
+  name AS slice_name,
+  round(dur / 1e6, 3) AS duration_ms,
+  round(ts / 1e6, 3) AS start_ms
+FROM thread_or_process_slice
+WHERE (process_name GLOB 'app.mekka.dev*' OR lower(process_name) GLOB '*surfaceflinger*')
+  AND (
+    lower(name) GLOB '*swap*'
+    OR lower(name) GLOB '*buffer*'
+    OR lower(name) GLOB '*present*'
+    OR lower(name) GLOB '*gpu*'
+    OR lower(name) GLOB '*drawframe*'
+    OR lower(name) GLOB '*frametimeline*'
+  )
+  AND dur >= 1000000
+ORDER BY dur DESC
+LIMIT 200;
+SQL
+
+summary="$analysis_dir/summary.md"
+{
+  echo '# Perfetto scroll trace analysis (Android 14 emulator)'
+  echo
+  echo "Trace Processor: ${trace_processor_version} (SHA-256 verified). This automated summary is a triage aid; inspect the raw traces in Perfetto UI before attributing causality."
+  echo
+  for version in r7 r8; do
+    trace="$output_root/$version/scroll-trace/populated-library.pftrace"
+    echo "## ${version^^}"
+    echo
+    if [[ ! -s $trace ]]; then
+      echo 'Trace unavailable; see the corresponding capture-status.txt and perfetto.log.'
+      echo
+      continue
+    fi
+    echo "Trace bytes: $(wc -c < "$trace" | tr -d ' ')"
+    for query in frame-summary slow-slices thread-states graphics-sync-slices; do
+      csv="$analysis_dir/$version-$query.csv"
+      log="$analysis_dir/$version-$query.log"
+      if ! "$trace_processor" query --format csv -f "$tmp_dir/$query.sql" "$trace" > "$csv" 2> "$log"; then
+        warn "$version $query query failed; see $log in the CI artifact"
+        echo "- $query query failed; see $(basename "$log")."
+        continue
+      fi
+      echo
+      echo "### $query"
+      echo
+      echo '```csv'
+      if [[ -s $csv ]]; then
+        head -n 13 "$csv"
+      else
+        echo '(no rows)'
+      fi
+      echo '```'
+    done
+    echo
+  done
+} > "$summary"
+
+python3 - "$analysis_dir" "$summary" <<'PY'
+import csv
+from pathlib import Path
+import sys
+
+analysis_dir = Path(sys.argv[1])
+summary = Path(sys.argv[2])
+for version in ("r7", "r8"):
+    frame_file = analysis_dir / f"{version}-frame-summary.csv"
+    slices_file = analysis_dir / f"{version}-slow-slices.csv"
+    if not frame_file.is_file() or not slices_file.is_file():
+        continue
+    try:
+        with frame_file.open(encoding="utf-8", newline="") as stream:
+            frames = next(csv.DictReader(stream), {})
+        with slices_file.open(encoding="utf-8", newline="") as stream:
+            slices = list(csv.DictReader(stream))
+    except (OSError, csv.Error, StopIteration):
+        continue
+    slow = sorted(
+        (row for row in slices if row.get("thread_name") == "main"),
+        key=lambda row: float(row.get("duration_ms") or 0),
+        reverse=True,
+    )[:4]
+    details = (
+        f"frames={frames.get('frames', 'n/a')}; frame_p95_ms={frames.get('p95_frame_ms', 'n/a')}; "
+        f"over_16.67ms={frames.get('over_16_67ms', 'n/a')}; over_33.33ms={frames.get('over_33_33ms', 'n/a')}"
+    )
+    if slow:
+        details += "; slow_main_slices=" + " | ".join(
+            f"{row.get('slice_name', '?')}:{row.get('duration_ms', '?')}ms"
+            for row in slow
+        )
+    details = details.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+    print(f"::notice title=Perfetto {version.upper()} scroll analysis::{details}")
+PY
+
+echo "Perfetto SQL analysis saved to $summary"

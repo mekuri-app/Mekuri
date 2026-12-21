@@ -322,8 +322,15 @@ python3 .github/scripts/compare_startup_diagnostics.py \
   --json-output "$comparison_root/comparison.json" \
   --markdown-output "$comparison_root/comparison.md"
 
+if ! bash .github/scripts/analyze-perfetto-traces.sh "$output_root"; then
+  echo "::warning title=Perfetto SQL analysis::Trace analysis failed; original traces and journey verification remain available"
+fi
+
 if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
   cat "$journey_root/comparison.md" >> "$GITHUB_STEP_SUMMARY"
   cat "$comparison_root/comparison.md" >> "$GITHUB_STEP_SUMMARY"
+  if [[ -f $output_root/perfetto-analysis/summary.md ]]; then
+    cat "$output_root/perfetto-analysis/summary.md" >> "$GITHUB_STEP_SUMMARY"
+  fi
 fi
 # KMK <--
