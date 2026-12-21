@@ -50,16 +50,8 @@ Mekuri builds on that upstream foundation as its own project. Its goal is to pro
 
 ## Features
 
-The current interface preview highlights:
+The current interface preview highlights and feats include:
 
-- **Manga details** — view series information, descriptions, genres, and reading progress.
-- **Recommendations** — browse suggested titles from manga detail pages.
-- **Library organization** — manage titles in your personal library.
-- **Duplicate-entry handling** — review potential duplicate titles before continuing an action.
-- **Palette personalization** — customize the app's colors with a color picker and preset palettes.
-- **Android-focused experience** — designed as a native Android application.
-
-Additional capabilities implemented in the current development branch include:
 
 - **Appearance and launcher icons** — select Mekuri launcher marks, choose a dark/light/custom splash surface, and keep preferences across restarts.
 - **Custom manga sources** — build declarative HTML sources with automatic suggestions, manual selector editing, a sanitized visual picker, diagnostics, and import/export. The app does not execute source-site JavaScript.
