@@ -43,18 +43,23 @@ chmod +x "$trace_processor"
 cat > "$tmp_dir/frame-summary.sql" <<'SQL'
 WITH frames AS (
   SELECT
-    process.upid,
+    timeline.upid,
     timeline.name AS vsync,
     max(timeline.dur) AS dur,
+    max(process.name) AS process_name,
+    max(timeline.layer_name) AS layer_name,
     max(timeline.jank_type GLOB '*App Deadline Missed*' OR timeline.jank_type GLOB '*App Resynced Jitter*') AS app_deadline_missed,
-    max(timeline.jank_type GLOB '*SurfaceFlinger CPU Deadline Missed*' OR timeline.jank_type GLOB '*SurfaceFlinger GPU Deadline Missed*' OR timeline.jank_type GLOB '*SurfaceFlinger Scheduling*' OR timeline.jank_type GLOB '*DequeueBuffer Delay*') AS compositor_or_buffer_jank
+    max(timeline.jank_type GLOB '*SurfaceFlinger CPU Deadline Missed*' OR timeline.jank_type GLOB '*SurfaceFlinger GPU Deadline Missed*' OR timeline.jank_type GLOB '*SurfaceFlinger Scheduling*' OR timeline.jank_type GLOB '*Prediction Error*' OR timeline.jank_type GLOB '*Display HAL*' OR timeline.jank_type GLOB '*DequeueBuffer Delay*' OR timeline.jank_type GLOB '*Buffer Stuffing*') AS compositor_or_buffer_jank
   FROM actual_frame_timeline_slice AS timeline
-  JOIN process ON process.upid = timeline.upid
+  LEFT JOIN process ON process.upid = timeline.upid
   WHERE process.name GLOB 'app.mekka.dev*'
-  GROUP BY process.upid, timeline.name
+    OR timeline.layer_name GLOB '*app.mekka.dev*'
+    OR timeline.layer_name GLOB '*mekka*'
+  GROUP BY timeline.upid, timeline.name
 )
 SELECT
-  process.name AS process_name,
+  max(process_name) AS process_name,
+  max(layer_name) AS layer_name,
   count(*) AS frames,
   round(avg(frames.dur) / 1e6, 3) AS mean_frame_ms,
   round(percentile(frames.dur, 95) / 1e6, 3) AS p95_frame_ms,
@@ -63,19 +68,18 @@ SELECT
   sum(CASE WHEN frames.dur > 33333333 THEN 1 ELSE 0 END) AS over_33_33ms,
   sum(frames.app_deadline_missed) AS app_deadline_missed,
   sum(frames.compositor_or_buffer_jank) AS compositor_or_buffer_jank
-FROM frames
-JOIN process USING (upid)
-GROUP BY process.name;
+FROM frames;
 SQL
 
 cat > "$tmp_dir/frame-process-summary.sql" <<'SQL'
 SELECT
   process.name AS process_name,
+  timeline.layer_name,
   count(DISTINCT timeline.name) AS frames,
   round(max(timeline.dur) / 1e6, 3) AS max_frame_ms
 FROM actual_frame_timeline_slice AS timeline
-JOIN process ON process.upid = timeline.upid
-GROUP BY process.name
+LEFT JOIN process ON process.upid = timeline.upid
+GROUP BY process.name, timeline.layer_name
 ORDER BY frames DESC
 LIMIT 20;
 SQL
@@ -208,7 +212,7 @@ for version in ("r7", "r8"):
     )
     if frame_processes:
         details += "; frame_processes=" + ",".join(
-            f"{row.get('process_name', 'unknown')}:{row.get('frames', '0')}"
+            f"{row.get('process_name') or 'unknown'}[{row.get('layer_name') or 'no-layer'}]:{row.get('frames', '0')}"
             for row in frame_processes[:5]
         )
     if slow:
