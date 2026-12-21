@@ -333,7 +333,9 @@ class PerformanceJourneyTest {
                             val firstTitle = waitForFixture(device, activityEvents)
                             val selectedTitle = firstTitle.text
                             firstTitle.click()
-                            assertTrue("Manga details did not open", waitForText(device, selectedTitle).exists())
+                            val detailsUp = device.findObject(UiSelector().description("Navigate up"))
+                            assertTrue("Manga details toolbar did not open", detailsUp.waitForExists(10_000))
+                            assertTrue("Manga details title is missing", waitForText(device, selectedTitle).exists())
                             device.swipe(x, device.displayHeight * 4 / 5, x, device.displayHeight / 3, 16)
                             device.pressBack()
                             device.waitForIdle()
