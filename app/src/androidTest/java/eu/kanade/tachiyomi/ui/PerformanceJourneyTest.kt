@@ -123,15 +123,21 @@ class PerformanceJourneyTest {
                         )
                     }
                     fixture.click()
-                    if (!device.findObject(UiSelector().text(fixtureTitle)).waitForExists(10_000)) {
+                    // The details title is identical to the tapped library item, so waiting for that
+                    // text can succeed before navigation has happened. Wait for the details-only
+                    // toolbar Up action before sending Back, otherwise a slow click can exit Home.
+                    val detailsUp = device.findObject(UiSelector().description("Navigate up"))
+                    if (!detailsUp.waitForExists(10_000)) {
                         throw AssertionError(
-                            "Details did not open on navigation cycle $index. " +
+                            "Details toolbar did not open on navigation cycle $index. " +
                                 navigationFailureContext(instrumentation, context, activityEvents),
                         )
                     }
+                    device.waitForIdle()
                     device.pressBack()
                     device.waitForIdle()
                     try {
+                        assertTrue("Details toolbar remained after back", detailsUp.waitUntilGone(10_000))
                         val restored = device.findObject(UiSelector().text(fixtureTitle))
                         assertTrue("Library item not restored after back", restored.waitForExists(10_000))
                     } catch (failure: Throwable) {
