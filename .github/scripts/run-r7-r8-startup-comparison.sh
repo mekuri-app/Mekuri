@@ -72,6 +72,8 @@ git worktree add --detach "$r7_worktree" "$r7_sha"
 mkdir -p "$r7_worktree/app/src/androidTest/java/eu/kanade/tachiyomi/ui"
 cp app/src/androidTest/java/eu/kanade/tachiyomi/ui/PerformanceJourneyTest.kt \
   "$r7_worktree/app/src/androidTest/java/eu/kanade/tachiyomi/ui/PerformanceJourneyTest.kt"
+cp app/src/androidTest/java/eu/kanade/tachiyomi/ui/ReaderPerformanceJourneyTest.kt \
+  "$r7_worktree/app/src/androidTest/java/eu/kanade/tachiyomi/ui/ReaderPerformanceJourneyTest.kt"
 python3 - "$r7_worktree/app/build.gradle.kts" <<'PY'
 from pathlib import Path
 import sys
@@ -125,6 +127,40 @@ PY
   [[ -s $destination ]] || { echo "Missing or empty $version journey metrics: $destination" >&2; return 1; }
 }
 
+pull_reader_result() {
+  local version="$1"
+  local remote="/sdcard/Android/data/app.mekka.dev/files/r8-performance/reader-merge.json"
+  local destination="$journey_root/$version/reader-merge.json"
+  echo "Pulling $version synthetic reader merge metrics from $remote"
+  adb pull "$remote" "$destination" || true
+  if [[ ! -s $destination ]]; then
+    echo "External-files pull unavailable; recovering reader metrics from logcat"
+    local logcat_file
+    logcat_file="$(mktemp)"
+    adb logcat -d -v raw -s R8PerformanceJourney:I > "$logcat_file"
+    python3 - "$logcat_file" "$destination" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+log = Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")
+destination = Path(sys.argv[2])
+for line in reversed(log.splitlines()):
+    marker = "R8_READER_RESULT:"
+    if marker not in line:
+        continue
+    result = json.loads(line.split(marker, 1)[1].strip())
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    break
+else:
+    raise SystemExit("No R8_READER_RESULT JSON marker was found in Android logcat")
+PY
+    rm -f "$logcat_file"
+  fi
+  [[ -s $destination ]] || { echo "Missing or empty $version reader metrics: $destination" >&2; return 1; }
+}
+
 adb uninstall app.mekka.dev >/dev/null 2>&1 || true
 echo "Running the populated-library journey against R7 ($r7_sha)"
 (
@@ -132,6 +168,7 @@ echo "Running the populated-library journey against R7 ($r7_sha)"
   ./gradlew :app:connectedDebugAndroidTest --console=plain --stacktrace
 )
 pull_journey_result r7
+pull_reader_result r7
 r7_apk="$r7_worktree/app/build/outputs/apk/debug/app-x86_64-debug.apk"
 [[ -f $r7_apk ]] || { echo "Missing R7 debug APK after connected test: $r7_apk" >&2; exit 1; }
 
@@ -152,6 +189,7 @@ run_diagnostics r7 "$r7_apk"
 echo "Running R8 instrumentation regressions and the populated-library journey ($r8_sha)"
 ./gradlew :app:connectedDebugAndroidTest --console=plain --stacktrace
 pull_journey_result r8
+pull_reader_result r8
 run_diagnostics r8 "$candidate_apk"
 
 python3 .github/scripts/compare_populated_journey.py \
@@ -161,6 +199,13 @@ python3 .github/scripts/compare_populated_journey.py \
   --candidate-sha "$r8_sha" \
   --json-output "$journey_root/comparison.json" \
   --markdown-output "$journey_root/comparison.md"
+python3 .github/scripts/compare_reader_merge.py \
+  --baseline "$journey_root/r7/reader-merge.json" \
+  --candidate "$journey_root/r8/reader-merge.json" \
+  --baseline-sha "$r7_sha" \
+  --candidate-sha "$r8_sha" \
+  --json-output "$journey_root/reader-merge-comparison.json" \
+  --markdown-output "$journey_root/reader-merge-comparison.md"
 python3 .github/scripts/compare_startup_diagnostics.py \
   --baseline "$comparison_root/r7/startup-summary.json" \
   --candidate "$comparison_root/r8/startup-summary.json" \
