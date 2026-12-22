@@ -139,7 +139,7 @@ class KitsuApi(private val client: OkHttpClient, interceptor: KitsuInterceptor) 
     suspend fun search(query: String): List<TrackSearch> {
         return withIOContext {
             with(json) {
-                authClient.newCall(GET(ALGOLIA_KEY_URL))
+                client.newCall(GET(ALGOLIA_KEY_URL))
                     .awaitSuccess()
                     .parseAs<KitsuSearchResult>()
                     .let {
