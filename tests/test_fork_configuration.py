@@ -220,58 +220,6 @@ class ForkConfigurationTest(unittest.TestCase):
         self.assertIn("MAX_IMPORT_BYTES = 1 * 1024 * 1024", screen)
         self.assertIn("JavaScript", self.text("i18n-kmk/src/commonMain/moko-resources/base/strings.xml"))
 
-    def test_download_worker_does_not_busy_spin(self):
-        worker = self.text("app/src/main/java/eu/kanade/tachiyomi/data/download/DownloadJob.kt")
-        self.assertIn("import kotlinx.coroutines.delay", worker)
-        self.assertIn("if (active) delay(1_000)", worker)
-
-    def test_download_progress_waits_for_pages_without_polling(self):
-        download = self.text("app/src/main/java/eu/kanade/tachiyomi/data/download/model/Download.kt")
-        queue = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/download/DownloadQueueScreenModel.kt")
-        self.assertIn("MutableStateFlow<List<Page>?>(null)", download)
-        self.assertIn("suspend fun awaitPages(): List<Page>", download)
-        self.assertIn("val progressFlows = awaitPages().map(Page::progressFlow)", download)
-        self.assertIn("download.awaitPages().map { it.progressFlow }", queue)
-        self.assertNotIn("while (pages == null)", download)
-        self.assertNotIn("while (download.pages == null)", queue)
-
-    def test_download_storage_failures_are_recoverable_and_cached_streams_close(self):
-        downloader = self.text("app/src/main/java/eu/kanade/tachiyomi/data/download/Downloader.kt")
-        self.assertIn("mangaDir.createDirectory(chapterDirname + TMP_DIR_SUFFIX) ?: run", downloader)
-        self.assertNotIn("mangaDir.createDirectory(chapterDirname + TMP_DIR_SUFFIX)!!", downloader)
-        self.assertIn("finally {\n                response.close()", downloader)
-        self.assertIn("ImageUtil.findImageType { cacheFile.inputStream() }", downloader)
-        self.assertIn("storage_failed_to_create_file", downloader)
-        self.assertIn("download_cached_image_invalid", downloader)
-        self.assertIn("download_failed_to_finalize", downloader)
-        self.assertIn("if (!tmpDir.renameTo(chapterDirname))", downloader)
-        self.assertIn("distinctBy { it.chapter.id }", downloader)
-        self.assertIn("queuedChapterIds.add(it.chapter.id)", downloader)
-        page_loader = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/reader/loader/DownloadPageLoader.kt")
-        self.assertIn("downloaded_page_unavailable", page_loader)
-        self.assertNotIn("openInputStream(page.uri ?: Uri.EMPTY)!!", page_loader)
-        manager = self.text("app/src/main/java/eu/kanade/tachiyomi/data/download/DownloadManager.kt")
-        self.assertNotIn("runBlocking", manager)
-        self.assertIn("downloader.startDownloadNow(chapterId, ::startDownloads)", manager)
-        self.assertIn("startNowMutex.withLock", downloader)
-        store = self.text("app/src/main/java/eu/kanade/tachiyomi/data/download/DownloadStore.kt")
-        restore = store.split("fun restore(): List<Download>", 1)[1].split("/**\n     * Converts", 1)[0]
-        self.assertIn("survive this restore attempt", restore)
-        self.assertNotIn("clear()", restore)
-        self.assertIn("suspend fun restore()", store)
-        self.assertNotIn("runBlocking", store)
-        self.assertIn("scope.launchIO {\n            addAllToQueue(store.restore())", downloader)
-        download_cache = self.text("app/src/main/java/eu/kanade/tachiyomi/data/download/DownloadCache.kt")
-        renewal = download_cache.split("private fun renewCache(", 1)[1].split("private fun getSources()", 1)[0]
-        completion = renewal.split("invokeOnCompletion", 1)[1]
-        self.assertIn("_isInitializing.value = false", completion)
-        self.assertIn("exception !is CancellationException -> {\n                        lastRenew = 0L", completion)
-        self.assertNotIn("_isInitializing.emit(false)", renewal)
-        self.assertNotIn("dir.name!!", renewal)
-        self.assertNotIn("it.name!!", renewal)
-        self.assertIn("combine(extensionManager.isInitialized, sourceManager.isInitialized)", download_cache)
-        self.assertIn(".drop(1)\n            .filter { it }\n            .onEach { invalidateCache() }", download_cache)
-
     def test_reader_gesture_events_are_recycled_and_pan_handles_unavailable_animation(self):
         gesture = self.text("app/src/main/java/eu/kanade/tachiyomi/ui/reader/viewer/GestureDetectorWithLongTap.kt")
         self.assertIn("private fun recycleLastDownEvent()", gesture)

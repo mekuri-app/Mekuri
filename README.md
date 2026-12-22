@@ -63,7 +63,6 @@ Additional capabilities implemented in the current development branch include:
 
 - **Appearance and launcher icons** — select Mekuri launcher marks, choose a dark/light/custom splash surface, and keep preferences across restarts.
 - **Custom manga sources** — build declarative HTML sources with automatic suggestions, manual selector editing, a sanitized visual picker, diagnostics, and import/export. The app does not execute source-site JavaScript.
-- **Offline downloads** — manage a bounded queue with recovery, retry handling, progress, and safer file finalization.
 - **Native reader** — use the existing page/webtoon readers, reading-direction settings, page loading, and offline chapters.
 - **Tracker discovery** — browse AniList, MyAnimeList, Kitsu, and Shikimori catalogs, configure provider order, and route matching results to installed manga sources using title aliases and verified author/artist credits.
 - **Optional diagnostics** — explicitly opt in to a bounded, on-device history of sanitized Mekuri technical events; review, copy, or share a manual device/app report. Diagnostics are off by default and no report is automatically uploaded. Private service submission is not configured.

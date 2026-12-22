@@ -48,15 +48,9 @@ upstream history, see [Komikku's changelog](.github/UPSTREAM_CHANGELOG.md).
 ### Improve
 - Route tracker catalog searches to configured manga sources and allow users to choose which installed tracker catalogs appear first.
 - Keep custom-source requests isolated from app cookies and redirects, bound their network use, and never execute website-provided source code.
-- Improve offline downloads with duplicate prevention, retries, safe file finalization, restart recovery, storage-error handling, and queue progress.
-- Restore download queues and refresh cache indexes off the UI thread; replace download page-list polling with cancellable state-flow waiting.
 - Make archive reading more responsive with reader-scoped lazy page loading, less image-byte copying, and stable order when caching archive entries to disk.
 - Harden reader gestures, image-pan handling, offline page errors, and persistence of reader mode; bound background work for bulk library and tracker operations.
 - Build and ABI-verify all five release APK variants in CI, with Android startup and installation smoke checks.
-
-### Fix
-- Retry download-cache indexing after startup or a failed refresh, and safely skip invalid cache directories.
-- Avoid download-worker busy spinning and close cached image streams reliably.
 
 ## [r4] - 2026-12-16
 
