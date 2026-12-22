@@ -207,7 +207,7 @@ class PerformanceJourneyTest {
                             Chapter.create().copy(
                                 mangaId = item.id,
                                 url = "r8-perf-fixture://$runId/chapter/$mangaIndex/$chapterIndex",
-                                name = "Fixture chapter ${chapterIndex.toString().padStart(2, '0')}",
+                                name = "Fixture manga ${mangaIndex.toString().padStart(3, '0')} chapter ${chapterIndex.toString().padStart(2, '0')}",
                                 chapterNumber = chapterIndex.toDouble() + 1,
                                 sourceOrder = chapterIndex.toLong(),
                                 dateUpload = System.currentTimeMillis() - chapterIndex * 86_400_000L,
@@ -332,11 +332,36 @@ class PerformanceJourneyTest {
                         measurePhase("details", handlerThread, frameSamples, phaseWallTimes, phaseSamples) {
                             val firstTitle = waitForFixture(device, activityEvents)
                             val selectedTitle = firstTitle.text
+                            val selectedMangaIndex = selectedTitle.removePrefix(TITLE_PREFIX).toIntOrNull()
+                                ?: throw AssertionError("Unexpected performance fixture title: $selectedTitle")
+                            val expectedDetailsChapter =
+                                "Fixture manga ${selectedMangaIndex.toString().padStart(3, '0')} chapter "
                             device.waitForIdle()
-                            val titleBounds = firstTitle.bounds
-                            val clickAccepted = device.click(titleBounds.centerX(), titleBounds.centerY())
+                            var stableTitleBounds = firstTitle.bounds
+                            var stableBoundsSamples = 0
+                            repeat(10) {
+                                android.os.SystemClock.sleep(100)
+                                val currentTitle = device.findObject(UiSelector().text(selectedTitle))
+                                if (currentTitle.waitForExists(1_000)) {
+                                    val currentBounds = currentTitle.bounds
+                                    if (currentBounds == stableTitleBounds) {
+                                        stableBoundsSamples++
+                                    } else {
+                                        stableTitleBounds = currentBounds
+                                        stableBoundsSamples = 0
+                                    }
+                                }
+                            }
+                            assertTrue(
+                                "Library card did not settle before tap for '$selectedTitle' (bounds=$stableTitleBounds)",
+                                stableBoundsSamples >= 2,
+                            )
+                            val clickAccepted = device.click(stableTitleBounds.centerX(), stableTitleBounds.centerY())
                             val detailsUp = device.findObject(UiSelector().description("Navigate up"))
-                            if (!detailsUp.waitForExists(30_000)) {
+                            val detailsChapter = device.findObject(UiSelector().textStartsWith(expectedDetailsChapter))
+                            val detailsToolbarOpened = detailsUp.waitForExists(15_000)
+                            val expectedChapterShown = detailsChapter.waitForExists(15_000)
+                            if (!detailsToolbarOpened || !expectedChapterShown) {
                                 val hierarchyFile = File(
                                     InstrumentationRegistry.getInstrumentation().targetContext.cacheDir,
                                     "r8-details-open-failure.xml",
@@ -350,8 +375,10 @@ class PerformanceJourneyTest {
                                     .take(50)
                                     .joinToString(" | ")
                                 throw AssertionError(
-                                    "Manga details toolbar did not open after clicking selectedTitle=" +
-                                        "'$selectedTitle' (clickAccepted=$clickAccepted, package=${device.currentPackageName}). " +
+                                    "Manga details destination did not open after tapping selectedTitle=" +
+                                        "'$selectedTitle' (clickAccepted=$clickAccepted, stableBounds=$stableTitleBounds, " +
+                                        "toolbarOpened=$detailsToolbarOpened, expectedChapterShown=$expectedChapterShown, " +
+                                        "expectedChapterPrefix='$expectedDetailsChapter', package=${device.currentPackageName}). " +
                                         "Visible text: $visibleTexts; " +
                                         navigationFailureContext(
                                             InstrumentationRegistry.getInstrumentation(),
