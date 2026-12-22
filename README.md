@@ -50,12 +50,11 @@ Mekuri builds on that upstream foundation as its own project. Its goal is to pro
 
 ## Features
 
-The current interface preview highlights and feats include:
-
+Additional capabilities in this development branch include:
 
 - **Appearance and launcher icons** — select Mekuri launcher marks, choose a dark/light/custom splash surface, and keep preferences across restarts.
 - **Custom manga sources** — build declarative HTML sources with automatic suggestions, manual selector editing, a sanitized visual picker, diagnostics, and import/export. The app does not execute source-site JavaScript.
-- **Silent Extension System** — app uses silent extension system by default, rather than android APK extension sources, configurable.
+- **Silent extension system** — use silent extension installs by default instead of Android APK extension sources; this behavior is configurable.
 - **Native reader** — use the existing page/webtoon readers, reading-direction settings, page loading, and offline chapters.
 - **Tracker discovery** — browse AniList, MyAnimeList, Kitsu, and Shikimori catalogs, configure provider order, and route matching results to installed manga sources using title aliases and verified author/artist credits.
 - **Optional diagnostics** — explicitly opt in to a bounded, on-device history of sanitized Mekuri technical events; review, copy, or share a manual device/app report. Diagnostics are off by default and no report is automatically uploaded. Private service submission is not configured.
@@ -140,7 +139,7 @@ Do not add private credentials, signing keys, OAuth secrets, or other sensitive 
 
 ## Preview release process
 
-The **Mekuri Preview Release** workflow can be run only from `main`. After the R7 pull request is reviewed and merged, confirm that `CHANGELOG.md` contains a non-empty `r7` section, configure the owner-held signing secrets, and run the workflow with tag `r7`. The tag number is used as Android's version code and patch number in the displayed version name (for example, `r7` builds as `0.1.7`); the workflow validates the release notes, builds all five supported APK variants, checks the signing identity against the previous Mekuri release, and creates a **draft prerelease** for review. It will not overwrite an existing tag.
+The **Mekuri Preview Release** workflow can be run only from `main`. After the R8 pull request is reviewed and merged, confirm that `CHANGELOG.md` contains a non-empty `r8` section, configure the owner-held signing secrets, and run the workflow with tag `r8`. The tag number is used as Android's version code and patch number in the displayed version name (for example, `r8` builds as `0.1.8`); the workflow validates the release notes, builds all five supported APK variants, checks the signing identity against the previous Mekuri release, and creates a **draft prerelease** for review. It will not overwrite an existing tag.
 
 The workflow requires these GitHub Actions repository secrets, backed by Mekuri's persistent signing key: `MEKKA_KEYSTORE_BASE64`, `MEKKA_KEYSTORE_PASSWORD`, `MEKKA_KEY_ALIAS`, and `MEKKA_KEY_PASSWORD`. Keep a secure, tested backup of that keystore. CI's disposable test key is only for packaging verification and cannot sign production upgrades. Never commit the keystore or expose its credentials.
 

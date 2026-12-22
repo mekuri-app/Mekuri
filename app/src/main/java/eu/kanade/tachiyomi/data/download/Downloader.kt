@@ -25,6 +25,7 @@ import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asFlow
@@ -42,8 +43,6 @@ import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import logcat.LogPriority
 import mihon.core.archive.CbzCrypto
 import mihon.core.archive.ZipWriter
@@ -52,6 +51,7 @@ import okhttp3.Response
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.storage.extension
 import tachiyomi.core.common.util.lang.launchIO
+import tachiyomi.core.common.util.lang.launchNow
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
@@ -67,7 +67,6 @@ import tachiyomi.i18n.MR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.File
-import java.io.IOException
 import java.util.Locale
 
 /**
@@ -108,7 +107,6 @@ class Downloader(
     private val notifier by lazy { DownloadNotifier(context) }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val startNowMutex = Mutex()
     private var downloaderJob: Job? = null
 
     /**
@@ -124,8 +122,9 @@ class Downloader(
     var isPaused: Boolean = false
 
     init {
-        scope.launchIO {
-            addAllToQueue(store.restore())
+        launchNow {
+            val chapters = async { store.restore() }
+            addAllToQueue(chapters.await())
         }
     }
 
@@ -152,24 +151,6 @@ class Downloader(
         launchDownloaderJob()
 
         return pending.isNotEmpty()
-    }
-
-    /**
-     * Moves a queued chapter to the front and starts it without blocking the caller on database I/O.
-     */
-    fun startDownloadNow(chapterId: Long, startDownloads: () -> Unit) {
-        scope.launchIO {
-            startNowMutex.withLock {
-                val existingDownload = queueState.value.find { it.chapter.id == chapterId }
-                val download = existingDownload ?: Download.fromChapterId(chapterId) ?: return@withLock
-                val reorderedQueue = queueState.value.toMutableList().apply {
-                    existingDownload?.let { remove(it) }
-                    add(0, download)
-                }
-                updateQueue(reorderedQueue)
-                startDownloads()
-            }
-        }
     }
 
     /**
@@ -389,16 +370,7 @@ class Downloader(
             download.chapter.scanlator,
             download.chapter.url,
         )
-        val tmpDir = mangaDir.createDirectory(chapterDirname + TMP_DIR_SUFFIX) ?: run {
-            download.status = Download.State.ERROR
-            notifier.onError(
-                context.stringResource(MR.strings.storage_failed_to_create_directory, chapterDirname + TMP_DIR_SUFFIX),
-                download.chapter.name,
-                download.manga.title,
-                download.manga.id,
-            )
-            return
-        }
+        val tmpDir = mangaDir.createDirectory(chapterDirname + TMP_DIR_SUFFIX)!!
 
         try {
             // If the page list already exists, start from the file
@@ -468,8 +440,8 @@ class Downloader(
             // Only rename the directory if it's downloaded
             if (downloadPreferences.saveChaptersAsCBZ.get()) {
                 archiveChapter(mangaDir, chapterDirname, tmpDir)
-            } else if (!tmpDir.renameTo(chapterDirname)) {
-                throw IOException(context.stringResource(MR.strings.download_failed_to_finalize, chapterDirname))
+            } else {
+                tmpDir.renameTo(chapterDirname)
             }
             cache.addChapter(chapterDirname, mangaDir, download.manga)
 
@@ -494,7 +466,9 @@ class Downloader(
      */
     private suspend fun getOrDownloadImage(page: Page, download: Download, tmpDir: UniFile, dataSaver: DataSaver) {
         // If the image URL is empty, do nothing
-        val imageUrl = page.imageUrl ?: return
+        if (page.imageUrl == null) {
+            return
+        }
 
         val digitCount = (download.pages?.size ?: 0).toString().length.coerceAtLeast(3)
         val filename = "%0${digitCount}d".format(Locale.ENGLISH, page.number)
@@ -504,17 +478,16 @@ class Downloader(
         tmpFile?.delete()
 
         // Try to find the image file
-        val imageFile = tmpDir.listFiles()?.firstOrNull { file ->
-            val name = file.name.orEmpty()
-            name.startsWith("$filename.") || name.startsWith("${filename}__001")
+        val imageFile = tmpDir.listFiles()?.firstOrNull {
+            it.name!!.startsWith("$filename.") || it.name!!.startsWith("${filename}__001")
         }
 
         try {
             // If the image is already downloaded, do nothing. Otherwise download from network
             val file = when {
                 imageFile != null -> imageFile
-                chapterCache.isImageInCache(imageUrl) ->
-                    copyImageFromCache(chapterCache.getImageFile(imageUrl), tmpDir, filename)
+                chapterCache.isImageInCache(page.imageUrl!!) ->
+                    copyImageFromCache(chapterCache.getImageFile(page.imageUrl!!), tmpDir, filename)
                 else -> downloadImage(page, download.source, tmpDir, filename, dataSaver)
             }
 
@@ -552,23 +525,17 @@ class Downloader(
         page.progress = 0
         return flow {
             val response = source.getImage(page, dataSaver)
-            var tempFile: UniFile? = null
+            val file = tmpDir.createFile("$filename.tmp")!!
             try {
-                val file = tmpDir.createFile("$filename.tmp")
-                    ?: throw IOException(context.stringResource(MR.strings.storage_failed_to_create_file, "$filename.tmp"))
-                tempFile = file
                 response.body.source().saveTo(file.openOutputStream())
                 val extension = getImageExtension(response, file)
-                if (!file.renameTo("$filename.$extension")) {
-                    throw IOException(context.stringResource(MR.strings.download_failed_to_finalize, filename))
-                }
-                emit(file)
+                file.renameTo("$filename.$extension")
             } catch (e: Exception) {
-                tempFile?.delete()
-                throw e
-            } finally {
                 response.close()
+                file.delete()
+                throw e
             }
+            emit(file)
         }
             // Retry 3 times, waiting 2, 4 and 8 seconds between attempts.
             .retryWhen { _, attempt ->
@@ -593,20 +560,14 @@ class Downloader(
      * @param filename the filename of the image.
      */
     private fun copyImageFromCache(cacheFile: File, tmpDir: UniFile, filename: String): UniFile {
-        val tmpFile = tmpDir.createFile("$filename.tmp")
-            ?: throw IOException(context.stringResource(MR.strings.storage_failed_to_create_file, "$filename.tmp"))
+        val tmpFile = tmpDir.createFile("$filename.tmp")!!
         cacheFile.inputStream().use { input ->
             tmpFile.openOutputStream().use { output ->
                 input.copyTo(output)
             }
         }
-        val extension = ImageUtil.findImageType { cacheFile.inputStream() } ?: run {
-            tmpFile.delete()
-            throw IOException(context.stringResource(MR.strings.download_cached_image_invalid))
-        }
-        if (!tmpFile.renameTo("$filename.${extension.extension}")) {
-            throw IOException(context.stringResource(MR.strings.download_failed_to_finalize, filename))
-        }
+        val extension = ImageUtil.findImageType(cacheFile.inputStream()) ?: return tmpFile
+        tmpFile.renameTo("$filename.${extension.extension}")
         cacheFile.delete()
         return tmpFile
     }
@@ -690,19 +651,12 @@ class Downloader(
 
         val zip = mangaDir.createFile("$dirname.cbz$TMP_DIR_SUFFIX")
         if (zip?.isFile != true) throw Exception("Failed to create CBZ file for downloaded chapter")
-        try {
-            ZipWriter(context, zip, /* SY --> */ encrypt /* SY <-- */).use { writer ->
-                tmpDir.listFiles()?.forEach { file ->
-                    writer.write(file)
-                }
+        ZipWriter(context, zip, /* SY --> */ encrypt /* SY <-- */).use { writer ->
+            tmpDir.listFiles()?.forEach { file ->
+                writer.write(file)
             }
-            if (!zip.renameTo("$dirname.cbz")) {
-                throw IOException(context.stringResource(MR.strings.download_failed_to_finalize, "$dirname.cbz"))
-            }
-        } catch (e: Exception) {
-            zip.delete()
-            throw e
         }
+        zip.renameTo("$dirname.cbz")
         tmpDir.delete()
     }
 
@@ -733,9 +687,7 @@ class Downloader(
 
         // Remove the old file
         dir.findFile(COMIC_INFO_FILE)?.delete()
-        val comicInfoFile = dir.createFile(COMIC_INFO_FILE)
-            ?: throw IOException(context.stringResource(MR.strings.storage_failed_to_create_file, COMIC_INFO_FILE))
-        comicInfoFile.openOutputStream().use {
+        dir.createFile(COMIC_INFO_FILE)!!.openOutputStream().use {
             val comicInfoString = xml.encodeToString(ComicInfo.serializer(), comicInfo)
             it.write(comicInfoString.toByteArray())
         }
@@ -749,16 +701,12 @@ class Downloader(
     }
 
     private fun addAllToQueue(downloads: List<Download>) {
-        _queueState.update { currentQueue ->
-            val queuedChapterIds = currentQueue.mapTo(mutableSetOf()) { it.chapter.id }
-            val uniqueDownloads = downloads
-                .distinctBy { it.chapter.id }
-                .filter { queuedChapterIds.add(it.chapter.id) }
-            uniqueDownloads.forEach { download ->
+        _queueState.update {
+            downloads.forEach { download ->
                 download.status = Download.State.QUEUE
             }
-            store.addAll(uniqueDownloads)
-            currentQueue + uniqueDownloads
+            store.addAll(downloads)
+            it + downloads
         }
     }
 

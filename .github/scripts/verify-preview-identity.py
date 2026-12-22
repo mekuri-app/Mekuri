@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the built R7 preview APK exposes the expected Android package identity."""
+"""Verify the built R8 preview APK exposes the expected Android package identity."""
 
 import os
 import re
@@ -38,11 +38,11 @@ def main() -> int:
         package_name, version_code, version_name = match.groups()
         if package_name != "app.mekka.beta":
             raise SystemExit(f"Unexpected preview package id in {apk}: {package_name}")
-        if version_code != "7":
-            raise SystemExit(f"Expected preview versionCode 7 in {apk}, got {version_code}")
-        if version_name.split("-", maxsplit=1)[0] != "0.1.7":
-            raise SystemExit(f"Expected preview versionName base 0.1.7 in {apk}, got {version_name}")
-        print(f"{apk}: {package_name}, versionCode={version_code}, versionName={version_name}; About label: Beta v0.1.7")
+        if version_code != "8":
+            raise SystemExit(f"Expected preview versionCode 8 in {apk}, got {version_code}")
+        if version_name.split("-", maxsplit=1)[0] != "0.1.8":
+            raise SystemExit(f"Expected preview versionName base 0.1.8 in {apk}, got {version_name}")
+        print(f"{apk}: {package_name}, versionCode={version_code}, versionName={version_name}; About label: Beta v0.1.8")
 
     return 0
 

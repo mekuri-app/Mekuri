@@ -45,10 +45,18 @@ class ReleaseNotesTest(unittest.TestCase):
         self.assertIn("report uploads remain unconfigured", notes)
         self.assertIn("compare/r6...r7", notes)
 
-    def test_readme_release_process_targets_r7(self):
+    def test_r8_release_notes_cover_reader_bitmap_memory_work(self):
+        with patch.object(release_notes, "git", return_value="r1\nr2\nr3\nr4\nr5\nr6\nr7"):
+            with patch.object(release_notes.subprocess, "run") as run:
+                run.return_value.returncode = 0
+                notes = release_notes.notes("r8")
+        self.assertIn("Release decoded double-page source and merged bitmaps", notes)
+        self.assertIn("compare/r7...r8", notes)
+
+    def test_readme_release_process_targets_r8(self):
         readme = (SCRIPT.parents[2] / "README.md").read_text(encoding="utf-8")
-        self.assertIn("run the workflow with tag `r7`", readme)
-        self.assertIn("`r7` builds as `0.1.7`", readme)
+        self.assertIn("run the workflow with tag `r8`", readme)
+        self.assertIn("`r8` builds as `0.1.8`", readme)
         self.assertNotIn("After R5 changes are merged", readme)
 
     def test_missing_release_section_is_rejected(self):

@@ -81,6 +81,24 @@ class TrackerDiscoveryApiTest {
     }
 
     @Test
+    fun `AniList catalog search works without tracker login`() = runBlocking {
+        var request: Request? = null
+        val interceptor = mockk<AnilistInterceptor>(relaxed = true)
+        val api = AnilistApi(
+            client = responseClient(ANILIST_SEARCH_RESPONSE) { request = it },
+            interceptor = interceptor,
+        )
+
+        val results = api.search("Solo Leveling")
+
+        verify(exactly = 0) { interceptor.intercept(any()) }
+        request?.url?.host shouldBe "graphql.anilist.co"
+        request?.method shouldBe "POST"
+        request?.body?.let(::bodyText)?.contains("Solo Leveling") shouldBe true
+        results.single().title shouldBe "AniList search title"
+    }
+
+    @Test
     fun `MyAnimeList ranking discovery maps nullable scores genres and paging`() = runBlocking {
         var request: Request? = null
         val interceptor = mockk<MyAnimeListInterceptor>(relaxed = true)
@@ -123,6 +141,34 @@ class TrackerDiscoveryApiTest {
         page.items.single().manga.title shouldBe "Kitsu title"
         page.items.single().alternativeTitles shouldBe
             listOf("Kitsu title", "日本語タイトル", "Short title", "Alternative")
+    }
+
+    @Test
+    fun `Kitsu catalog search works without tracker login`() = runBlocking {
+        val requests = mutableListOf<Request>()
+        val interceptor = mockk<KitsuInterceptor>(relaxed = true)
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val request = chain.request()
+                requests += request
+                val body = if (request.url.host == "kitsu.app") {
+                    KITSU_SEARCH_KEY_RESPONSE
+                } else {
+                    KITSU_SEARCH_RESULTS_RESPONSE
+                }
+                response(request, body, 200)
+            }
+            .build()
+        val api = KitsuApi(client, interceptor)
+
+        val results = api.search("Solo Leveling")
+
+        verify(exactly = 0) { interceptor.intercept(any()) }
+        requests.map { it.url.host } shouldBe listOf("kitsu.app", "AWQO5J657S-dsn.algolia.net")
+        requests.first().header("Authorization") shouldBe null
+        requests.first().url.encodedPath shouldBe "/api/edge/algolia-keys/media/"
+        requests.last().method shouldBe "POST"
+        results.single().title shouldBe "Kitsu search title"
     }
 
     @Test
@@ -264,6 +310,25 @@ class TrackerDiscoveryApiTest {
               "id":1,"title":{"userPreferred":"AniList title"},"coverImage":{"large":"cover"},
               "genres":["Action"],"staff":{"edges":[{"role":"Story","node":{"name":{"userPreferred":"Story author","full":"Story author","native":null}}}]}
             }]}}}
+        """
+
+        const val ANILIST_SEARCH_RESPONSE = """
+            {"data":{"Page":{"media":[{
+              "id":11,"title":{"userPreferred":"AniList search title"},"coverImage":{"large":"cover"},
+              "description":null,"format":"MANGA","status":"FINISHED",
+              "startDate":{"year":null,"month":null,"day":null},"chapters":null,
+              "averageScore":84,"staff":{"edges":[]}
+            }]}}}
+        """
+
+        const val KITSU_SEARCH_KEY_RESPONSE = """
+            {"media":{"key":"public-search-key"}}
+        """
+
+        const val KITSU_SEARCH_RESULTS_RESPONSE = """
+            {"hits":[{"id":12,"canonicalTitle":"Kitsu search title","chapterCount":20,
+              "subtype":"manga","posterImage":null,"synopsis":"Synopsis","averageRating":82.5,
+              "startDate":null,"endDate":null}]}
         """
 
         const val MAL_RESPONSE = """

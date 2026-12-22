@@ -20,6 +20,7 @@ import eu.kanade.tachiyomi.source.online.HttpSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import logcat.LogPriority
 import okhttp3.CacheControl
@@ -43,6 +44,8 @@ import uy.kohesive.injekt.api.get
 import uy.kohesive.injekt.injectLazy
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Semaphore
 
 /**
  * A [Fetcher] that fetches cover image for [Manga] object.
@@ -71,7 +74,6 @@ class MangaCoverFetcher(
 ) : Fetcher {
 
     // KMK -->
-    private val scope by lazy { CoroutineScope(Dispatchers.IO) }
     private val uiPreferences = Injekt.get<UiPreferences>()
     private val themeCoverBased = uiPreferences.themeCoverBased.get()
     private val preloadLibraryColor = uiPreferences.preloadLibraryColor.get()
@@ -374,6 +376,18 @@ class MangaCoverFetcher(
             with(MangaCoverMetadata) { mangaCover.remove() }
         }
         if (!MangaCoverMetadata.needsColorUpdate(mangaCover, onlyFavorite, force)) return
+
+        val metadataKey = "${mangaCover.mangaId}:${mangaCover.lastModified}:${mangaCover.url}"
+        if (!inFlightMetadata.add(metadataKey)) return
+        // Keep bitmap work bounded. Acquire before copying network/snapshot content so a fast fling
+        // cannot queue large response peeks in memory. Local files can queue by path without retaining
+        // their bytes and wait for a decoder permit, preserving their optional theme-color metadata.
+        val hasIndependentSource = openSource != null
+        if (hasIndependentSource && !metadataPermits.tryAcquire()) {
+            inFlightMetadata.remove(metadataKey)
+            return
+        }
+
         val bufferedSource = if (openSource != null) {
             val source = try {
                 openSource()
@@ -387,12 +401,23 @@ class MangaCoverFetcher(
                 null
             }
             // Skip rather than fall back to CoverCache, which may still hold an older cover than the one being loaded
-            source ?: return
+            if (source == null) {
+                if (hasIndependentSource) metadataPermits.release()
+                inFlightMetadata.remove(metadataKey)
+                return
+            }
+            source
         } else {
             null
         }
-        scope.launch {
+
+        metadataScope.launch {
+            var permitAcquired = hasIndependentSource
             try {
+                if (!hasIndependentSource) {
+                    metadataPermits.acquire()
+                    permitAcquired = true
+                }
                 bufferedSource.use {
                     MangaCoverMetadata.setRatioAndColors(
                         mangaCover = mangaCover,
@@ -405,11 +430,14 @@ class MangaCoverFetcher(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // Colors are optional, never let them crash the app
+                // Colors are optional, never let them crash the cover's fetch
                 logcat(LogPriority.ERROR, e) { "Failed to extract cover ratio & colors" }
             } catch (e: OutOfMemoryError) {
                 // Same for a cover which is too large to decode, it's only this bitmap which doesn't fit
                 logcat(LogPriority.ERROR, e) { "Not enough memory to extract cover ratio & colors" }
+            } finally {
+                if (permitAcquired) metadataPermits.release()
+                inFlightMetadata.remove(metadataKey)
             }
         }
     }
@@ -490,6 +518,13 @@ class MangaCoverFetcher(
         // KMK -->
         /** Maximum bytes to peek from the network response for cover metadata extraction. */
         private const val MAX_COVER_PEEK_BYTES = 5L * 1024 * 1024 // 5 MiB
+        private const val MAX_CONCURRENT_METADATA_DECODES = 2
+
+        private val metadataScope = CoroutineScope(
+            SupervisorJob() + Dispatchers.IO.limitedParallelism(MAX_CONCURRENT_METADATA_DECODES),
+        )
+        private val metadataPermits = Semaphore(MAX_CONCURRENT_METADATA_DECODES)
+        private val inFlightMetadata = ConcurrentHashMap.newKeySet<String>()
         // KMK <--
     }
 }

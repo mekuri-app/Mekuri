@@ -516,20 +516,12 @@ class LibraryScreenModel(
         }
 
         // KMK -->
-        val filterFnCategories: (LibraryItem) -> Boolean = categories@{ item ->
-            if (!filterCategories) return@categories true
-
-            val mangaCategories = item.libraryManga.categories.fastFilterNot { it == 0L }.toSet()
-
-            // Early return
-            if (mangaCategories.isEmpty()) {
-                return@categories includedCategories.isEmpty()
-            }
-
-            val isExcluded = excludedCategories.any { it in mangaCategories }
-            val isIncluded = includedCategories.isEmpty() || includedCategories.all { it in mangaCategories }
-
-            !isExcluded && isIncluded
+        val filterFnCategories: (LibraryItem) -> Boolean = { item ->
+            !filterCategories || matchesLibraryCategoryFilter(
+                mangaCategories = item.libraryManga.categories,
+                includedCategories = includedCategories,
+                excludedCategories = excludedCategories,
+            )
         }
         // KMK <--
 
@@ -1773,6 +1765,12 @@ class LibraryScreenModel(
          * They can be actual [Category] or [Source], [Track]...
          */
         val displayedCategories: List<Category> = groupedFavorites.keys.toList()
+        private val displayedCategoriesById by lazy { displayedCategories.associateBy { it.id } }
+        private val groupedLibraryItems by lazy {
+            groupedFavorites.mapValues { (_, mangaIds) ->
+                mangaIds.fastMapNotNull { libraryData.favoritesById[it] }
+            }
+        }
 
         val coercedActiveCategoryIndex = /* KMK --> */ displayedCategories.indexOfFirst { it.id == activeCategoryId }
             .takeIf { it != -1 } ?: activeCategoryIndex
@@ -1817,12 +1815,12 @@ class LibraryScreenModel(
 
         fun getItemsForCategoryId(categoryId: Long?): List<LibraryItem> {
             if (categoryId == null) return emptyList()
-            val category = displayedCategories.find { it.id == categoryId } ?: return emptyList()
+            val category = displayedCategoriesById[categoryId] ?: return emptyList()
             return getItemsForCategory(category)
         }
 
         fun getItemsForCategory(category: Category): List<LibraryItem> {
-            return groupedFavorites[category].orEmpty().fastMapNotNull { libraryData.favoritesById[it] }
+            return groupedLibraryItems[category].orEmpty()
         }
 
         fun getItemCountForCategory(category: Category): Int? {
@@ -1877,4 +1875,27 @@ class LibraryScreenModel(
         }
     }
     // KMK <--
+}
+
+/** Apply category inclusion/exclusion without allocating a filtered list or temporary set per manga. */
+internal fun matchesLibraryCategoryFilter(
+    mangaCategories: List<Long>,
+    includedCategories: Set<Long>,
+    excludedCategories: Set<Long>,
+): Boolean {
+    var hasRealCategory = false
+    for (categoryId in mangaCategories) {
+        if (categoryId == UNCATEGORIZED_ID) continue
+        hasRealCategory = true
+        if (categoryId in excludedCategories) return false
+    }
+
+    // Preserve uncategorized behavior: include-category filtering excludes it only when an
+    // inclusion was explicitly selected; an exclusion alone does not hide it.
+    if (!hasRealCategory) return includedCategories.isEmpty()
+
+    for (includedCategory in includedCategories) {
+        if (includedCategory == UNCATEGORIZED_ID || mangaCategories.none { it == includedCategory }) return false
+    }
+    return true
 }

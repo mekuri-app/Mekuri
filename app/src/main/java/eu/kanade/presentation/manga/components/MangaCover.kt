@@ -28,8 +28,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
-import coil3.compose.SubcomposeAsyncImage
 import eu.kanade.presentation.manga.components.MangaCover.Companion.COVER_TEMPLATE_SIZE_BIG
 import eu.kanade.presentation.manga.components.MangaCover.Companion.COVER_TEMPLATE_SIZE_MEDIUM
 import eu.kanade.presentation.manga.components.MangaCover.Companion.COVER_TEMPLATE_SIZE_NORMAL
@@ -71,9 +71,9 @@ enum class MangaCover(val ratio: Float) {
         scale: ContentScale = ContentScale.Crop,
         // KMK <--
     ) {
-        // KMK -->
-        var succeed by remember { mutableStateOf(false) }
-        // KMK <--
+        // Reset cover status when a lazy-list slot is reused for a different manga.
+        var succeed by remember(data) { mutableStateOf(false) }
+        var failed by remember(data) { mutableStateOf(false) }
 
         val modifierColored = modifier
             .aspectRatio(ratio)
@@ -93,67 +93,64 @@ enum class MangaCover(val ratio: Float) {
                 },
             )
 
-        SubcomposeAsyncImage(
-            model = data,
-            // KMK -->
-            loading = {
-                Box(
-                    modifier = modifierColored,
-                ) {
-                    CircularProgressIndicator(
-                        color = tint?.let { Color(it) } ?: CoverPlaceholderOnBgColor,
-                        modifier = Modifier
-                            .size(
-                                when (size) {
-                                    Size.Big -> COVER_TEMPLATE_SIZE_BIG
-                                    Size.Medium -> COVER_TEMPLATE_SIZE_MEDIUM
-                                    else -> COVER_TEMPLATE_SIZE_NORMAL
-                                },
-                            )
-                            .align(Alignment.Center),
-                        strokeWidth = when (size) {
-                            Size.Normal -> 3.dp
-                            else -> 2.dp
-                        },
-                    )
-                }
-            },
-            error = {
-                Box(
-                    modifier = modifierColored,
-                ) {
-                    Image(
-                        imageVector = ImageVector.vectorResource(R.drawable.cover_error_vector),
-                        contentDescription = contentDescription,
-                        modifier = Modifier
-                            .size(
-                                when (size) {
-                                    Size.Big -> COVER_TEMPLATE_SIZE_BIG
-                                    Size.Medium -> COVER_TEMPLATE_SIZE_MEDIUM
-                                    else -> COVER_TEMPLATE_SIZE_NORMAL
-                                },
-                            )
-                            .align(Alignment.Center),
-                        colorFilter = ColorFilter.tint(
-                            tint?.let { Color(it) } ?: CoverPlaceholderOnBgColor,
-                        ),
-                    )
-                }
-            },
-            onSuccess = { result ->
-                succeed = true
-                if (onCoverLoaded != null) {
-                    when (data) {
-                        is Manga -> onCoverLoaded(data.asMangaCover(), result)
-                        is DomainMangaCover -> onCoverLoaded(data, result)
+        Box(modifier = modifierColored) {
+            AsyncImage(
+                model = data,
+                contentDescription = contentDescription,
+                contentScale = scale,
+                modifier = Modifier.matchParentSize(),
+                onError = {
+                    failed = true
+                    succeed = false
+                },
+                onSuccess = { result ->
+                    succeed = true
+                    failed = false
+                    if (onCoverLoaded != null) {
+                        when (data) {
+                            is Manga -> onCoverLoaded(data.asMangaCover(), result)
+                            is DomainMangaCover -> onCoverLoaded(data, result)
+                        }
                     }
-                }
-            },
-            // KMK <--
-            contentDescription = contentDescription,
-            modifier = modifierColored,
-            contentScale = scale,
-        )
+                },
+            )
+
+            if (!succeed && !failed) {
+                CircularProgressIndicator(
+                    color = tint?.let { Color(it) } ?: CoverPlaceholderOnBgColor,
+                    modifier = Modifier
+                        .size(
+                            when (size) {
+                                Size.Big -> COVER_TEMPLATE_SIZE_BIG
+                                Size.Medium -> COVER_TEMPLATE_SIZE_MEDIUM
+                                else -> COVER_TEMPLATE_SIZE_NORMAL
+                            },
+                        )
+                        .align(Alignment.Center),
+                    strokeWidth = when (size) {
+                        Size.Normal -> 3.dp
+                        else -> 2.dp
+                    },
+                )
+            } else if (failed) {
+                Image(
+                    imageVector = ImageVector.vectorResource(R.drawable.cover_error_vector),
+                    contentDescription = contentDescription,
+                    modifier = Modifier
+                        .size(
+                            when (size) {
+                                Size.Big -> COVER_TEMPLATE_SIZE_BIG
+                                Size.Medium -> COVER_TEMPLATE_SIZE_MEDIUM
+                                else -> COVER_TEMPLATE_SIZE_NORMAL
+                            },
+                        )
+                        .align(Alignment.Center),
+                    colorFilter = ColorFilter.tint(
+                        tint?.let { Color(it) } ?: CoverPlaceholderOnBgColor,
+                    ),
+                )
+            }
+        }
     }
 
     companion object {
