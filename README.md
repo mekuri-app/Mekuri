@@ -50,19 +50,11 @@ Mekuri builds on that upstream foundation as its own project. Its goal is to pro
 
 ## Features
 
-The current interface preview highlights:
-
-- **Manga details** — view series information, descriptions, genres, and reading progress.
-- **Recommendations** — browse suggested titles from manga detail pages.
-- **Library organization** — manage titles in your personal library.
-- **Duplicate-entry handling** — review potential duplicate titles before continuing an action.
-- **Palette personalization** — customize the app's colors with a color picker and preset palettes.
-- **Android-focused experience** — designed as a native Android application.
-
-Additional capabilities implemented in the current development branch include:
+Additional capabilities in this development branch include:
 
 - **Appearance and launcher icons** — select Mekuri launcher marks, choose a dark/light/custom splash surface, and keep preferences across restarts.
 - **Custom manga sources** — build declarative HTML sources with automatic suggestions, manual selector editing, a sanitized visual picker, diagnostics, and import/export. The app does not execute source-site JavaScript.
+- **Silent extension system** — use silent extension installs by default instead of Android APK extension sources; this behavior is configurable.
 - **Native reader** — use the existing page/webtoon readers, reading-direction settings, page loading, and offline chapters.
 - **Tracker discovery** — browse AniList, MyAnimeList, Kitsu, and Shikimori catalogs, configure provider order, and route matching results to installed manga sources using title aliases and verified author/artist credits.
 - **Optional diagnostics** — explicitly opt in to a bounded, on-device history of sanitized Mekuri technical events; review, copy, or share a manual device/app report. Diagnostics are off by default and no report is automatically uploaded. Private service submission is not configured.
