@@ -333,7 +333,8 @@ class PerformanceJourneyTest {
                             val firstTitle = waitForFixture(device, activityEvents)
                             val selectedTitle = firstTitle.text
                             device.waitForIdle()
-                            val clickAccepted = firstTitle.click()
+                            val titleBounds = firstTitle.bounds
+                            val clickAccepted = device.click(titleBounds.centerX(), titleBounds.centerY())
                             val detailsUp = device.findObject(UiSelector().description("Navigate up"))
                             if (!detailsUp.waitForExists(30_000)) {
                                 val hierarchyFile = File(
