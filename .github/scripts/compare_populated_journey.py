@@ -163,6 +163,19 @@ def compact_notice(result: dict) -> str:
         f"scroll_nominal_overrun_within_deadline={metric('phase_library_scroll_frames_over_nominal_budget_within_android_deadline_percent')}; "
         f"scroll_layout_draw_p95={metric('phase_library_scroll_layout_measure_p95_ms')} / {metric('phase_library_scroll_draw_p95_ms')}; "
         f"scroll_sync_swap_p95={metric('phase_library_scroll_sync_p95_ms')} / {metric('phase_library_scroll_swap_buffers_p95_ms')}; "
+        f"phase_frame_p95_ms="
+        + ",".join(
+            f"{phase}=R7 {display(metrics[f'phase_{phase}_frame_p95_ms']['r7'], 'ms')} / "
+            f"R8 {display(metrics[f'phase_{phase}_frame_p95_ms']['r8'], 'ms')}"
+            for phase in ("library_scroll", "details", "navigation", "background_resume", "activity_recreation")
+        )
+        + "; phase_deadline_jank="
+        + ",".join(
+            f"{phase}=R7 {display(metrics[f'phase_{phase}_android_deadline_janky_percent']['r7'], '%')} / "
+            f"R8 {display(metrics[f'phase_{phase}_android_deadline_janky_percent']['r8'], '%')}"
+            for phase in ("library_scroll", "details", "navigation", "background_resume", "activity_recreation")
+        )
+        + "; "
         f"end_pss={metric('process_pss_kb')}; "
         f"scroll={metric('phase_library_scroll_ms')}; "
         f"navigation={metric('phase_navigation_ms')}"

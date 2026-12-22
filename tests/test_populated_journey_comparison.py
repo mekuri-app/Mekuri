@@ -107,6 +107,10 @@ class PopulatedJourneyComparisonTest(unittest.TestCase):
         self.assertIn("scroll_deadline_p95=R7 24 ms / R8 24 ms", notice)
         self.assertIn("scroll_nominal_overrun_within_deadline=R7 70 % / R8 70 %", notice)
         self.assertIn("scroll_layout_draw_p95=R7 1.2 ms / R8 1.2 ms / R7 2.3 ms / R8 2.3 ms", notice)
+        self.assertIn("phase_frame_p95_ms=library_scroll=R7 20 ms / R8 18 ms", notice)
+        self.assertIn("phase_deadline_jank=library_scroll=R7 14 % / R8 14 %", notice)
+        self.assertIn("phase_frame_p95_ms=", notice)
+        self.assertIn("activity_recreation=R7 20 ms / R8 18 ms", notice)
         self.assertIn("end_pss=R7 10000 KB / R8 11000 KB", notice)
         self.assertIn("navigation=R7 1500 ms / R8 1500 ms", notice)
 
