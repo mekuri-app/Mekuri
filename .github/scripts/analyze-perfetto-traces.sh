@@ -49,7 +49,14 @@ WITH frames AS (
     max(process.name) AS process_name,
     max(timeline.layer_name) AS layer_name,
     max(timeline.jank_type GLOB '*App Deadline Missed*' OR timeline.jank_type GLOB '*App Resynced Jitter*') AS app_deadline_missed,
-    max(timeline.jank_type GLOB '*SurfaceFlinger CPU Deadline Missed*' OR timeline.jank_type GLOB '*SurfaceFlinger GPU Deadline Missed*' OR timeline.jank_type GLOB '*SurfaceFlinger Scheduling*' OR timeline.jank_type GLOB '*Prediction Error*' OR timeline.jank_type GLOB '*Display HAL*' OR timeline.jank_type GLOB '*DequeueBuffer Delay*' OR timeline.jank_type GLOB '*Buffer Stuffing*') AS compositor_or_buffer_jank
+    max(timeline.jank_type GLOB '*SurfaceFlinger CPU Deadline Missed*') AS sf_cpu_deadline_missed,
+    max(timeline.jank_type GLOB '*SurfaceFlinger GPU Deadline Missed*') AS sf_gpu_deadline_missed,
+    max(timeline.jank_type GLOB '*SurfaceFlinger Scheduling*') AS sf_scheduling_jank,
+    max(timeline.jank_type GLOB '*Prediction Error*') AS prediction_error,
+    max(timeline.jank_type GLOB '*Display HAL*') AS display_hal_jank,
+    max(timeline.jank_type GLOB '*DequeueBuffer Delay*') AS dequeue_buffer_delay,
+    max(timeline.jank_type GLOB '*Buffer Stuffing*') AS buffer_stuffing,
+    max(timeline.jank_type GLOB '*Dropped Frame*') AS dropped_frame
   FROM actual_frame_timeline_slice AS timeline
   LEFT JOIN process ON process.upid = timeline.upid
   WHERE process.name GLOB 'app.mekka.dev*'
@@ -67,7 +74,14 @@ SELECT
   sum(CASE WHEN frames.dur > 16666667 THEN 1 ELSE 0 END) AS over_16_67ms,
   sum(CASE WHEN frames.dur > 33333333 THEN 1 ELSE 0 END) AS over_33_33ms,
   sum(frames.app_deadline_missed) AS app_deadline_missed,
-  sum(frames.compositor_or_buffer_jank) AS compositor_or_buffer_jank
+  sum(frames.sf_cpu_deadline_missed) AS sf_cpu_deadline_missed,
+  sum(frames.sf_gpu_deadline_missed) AS sf_gpu_deadline_missed,
+  sum(frames.sf_scheduling_jank) AS sf_scheduling_jank,
+  sum(frames.prediction_error) AS prediction_error,
+  sum(frames.display_hal_jank) AS display_hal_jank,
+  sum(frames.dequeue_buffer_delay) AS dequeue_buffer_delay,
+  sum(frames.buffer_stuffing) AS buffer_stuffing,
+  sum(frames.dropped_frame) AS dropped_frame
 FROM frames;
 SQL
 
@@ -82,6 +96,24 @@ LEFT JOIN process ON process.upid = timeline.upid
 GROUP BY process.name, timeline.layer_name
 ORDER BY frames DESC
 LIMIT 20;
+SQL
+
+cat > "$tmp_dir/jank-breakdown.sql" <<'SQL'
+SELECT
+  coalesce(process.name, 'unknown process') AS process_name,
+  timeline.layer_name,
+  timeline.jank_type,
+  timeline.present_type,
+  count(DISTINCT timeline.name) AS frames,
+  round(percentile(timeline.dur, 95) / 1e6, 3) AS p95_frame_ms
+FROM actual_frame_timeline_slice AS timeline
+LEFT JOIN process ON process.upid = timeline.upid
+WHERE process.name GLOB 'app.mekka.dev*'
+  OR timeline.layer_name GLOB '*app.mekka.dev*'
+  OR timeline.layer_name GLOB '*mekka*'
+GROUP BY process.name, timeline.layer_name, timeline.jank_type, timeline.present_type
+ORDER BY frames DESC
+LIMIT 40;
 SQL
 
 cat > "$tmp_dir/slow-slices.sql" <<'SQL'
@@ -156,7 +188,7 @@ summary="$analysis_dir/summary.md"
       continue
     fi
     echo "Trace bytes: $(wc -c < "$trace" | tr -d ' ')"
-    for query in frame-summary frame-process-summary slow-slices thread-states graphics-sync-slices; do
+    for query in frame-summary frame-process-summary jank-breakdown slow-slices thread-states graphics-sync-slices; do
       csv="$analysis_dir/$version-$query.csv"
       log="$analysis_dir/$version-$query.log"
       if ! "$trace_processor" query --format csv -f "$tmp_dir/$query.sql" "$trace" > "$csv" 2> "$log"; then
@@ -189,6 +221,7 @@ summary = Path(sys.argv[2])
 for version in ("r7", "r8"):
     frame_file = analysis_dir / f"{version}-frame-summary.csv"
     processes_file = analysis_dir / f"{version}-frame-process-summary.csv"
+    jank_file = analysis_dir / f"{version}-jank-breakdown.csv"
     slices_file = analysis_dir / f"{version}-slow-slices.csv"
     states_file = analysis_dir / f"{version}-thread-states.csv"
     sync_file = analysis_dir / f"{version}-graphics-sync-slices.csv"
@@ -199,6 +232,8 @@ for version in ("r7", "r8"):
             frames = next(csv.DictReader(stream), {})
         with processes_file.open(encoding="utf-8", newline="") as stream:
             frame_processes = list(csv.DictReader(stream))
+        with jank_file.open(encoding="utf-8", newline="") as stream:
+            jank = list(csv.DictReader(stream))
         with slices_file.open(encoding="utf-8", newline="") as stream:
             slices = list(csv.DictReader(stream))
         with states_file.open(encoding="utf-8", newline="") as stream:
@@ -228,21 +263,30 @@ for version in ("r7", "r8"):
         f"app_frames={frames.get('frames', 'n/a')}; frame_p95_ms={frames.get('p95_frame_ms', 'n/a')}; "
         f"over_16.67ms={frames.get('over_16_67ms', 'n/a')}; over_33.33ms={frames.get('over_33_33ms', 'n/a')}; "
         f"app_deadline_missed={frames.get('app_deadline_missed', 'n/a')}; "
-        f"sf_or_buffer_jank={frames.get('compositor_or_buffer_jank', 'n/a')}"
+        f"sf_cpu={frames.get('sf_cpu_deadline_missed', 'n/a')}; sf_gpu={frames.get('sf_gpu_deadline_missed', 'n/a')}; "
+        f"sf_schedule={frames.get('sf_scheduling_jank', 'n/a')}; dequeue_delay={frames.get('dequeue_buffer_delay', 'n/a')}; "
+        f"buffer_stuffing={frames.get('buffer_stuffing', 'n/a')}; dropped={frames.get('dropped_frame', 'n/a')}"
     )
     if app_layers:
         details += "; app_layers=" + ",".join(
             f"{row.get('layer_name') or row.get('process_name')}:{row.get('frames', '0')}"
             for row in app_layers
         )
+    if jank:
+        details += "; top_jank_types=" + " | ".join(
+            f"{row.get('jank_type') or 'None'} / {row.get('present_type') or 'unknown'}:{row.get('frames')}"
+            for row in sorted(jank, key=lambda item: int(item.get("frames") or 0), reverse=True)[:3]
+        )
     if slow:
         details += "; slow_main_slices=" + " | ".join(
-            f"{row.get('slice_name', '?')}:{row.get('duration_ms', '?')}ms"
+            f"{row.get('slice_name', '?')}:{row.get('duration_ms', '?')}ms/cpu{row.get('thread_cpu_ms', '?')}ms"
             for row in slow
         )
+    else:
+        details += "; slow_main_slices=none>=3ms"
     if render:
         details += "; slow_render_slices=" + " | ".join(
-            f"{row.get('slice_name', '?')}:{row.get('duration_ms', '?')}ms"
+            f"{row.get('slice_name', '?')}:{row.get('duration_ms', '?')}ms/cpu{row.get('thread_cpu_ms', '?')}ms"
             for row in render
         )
     for label, thread_states in (("main", main_states), ("render", render_states)):
