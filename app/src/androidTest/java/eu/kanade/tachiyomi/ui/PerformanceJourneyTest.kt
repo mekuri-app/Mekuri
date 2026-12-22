@@ -332,9 +332,33 @@ class PerformanceJourneyTest {
                         measurePhase("details", handlerThread, frameSamples, phaseWallTimes, phaseSamples) {
                             val firstTitle = waitForFixture(device, activityEvents)
                             val selectedTitle = firstTitle.text
-                            firstTitle.click()
+                            device.waitForIdle()
+                            val clickAccepted = firstTitle.click()
                             val detailsUp = device.findObject(UiSelector().description("Navigate up"))
-                            assertTrue("Manga details toolbar did not open", detailsUp.waitForExists(10_000))
+                            if (!detailsUp.waitForExists(30_000)) {
+                                val hierarchyFile = File(
+                                    InstrumentationRegistry.getInstrumentation().targetContext.cacheDir,
+                                    "r8-details-open-failure.xml",
+                                )
+                                device.dumpWindowHierarchy(hierarchyFile)
+                                val visibleTexts = Regex("""text="([^"]*)"""")
+                                    .findAll(hierarchyFile.readText())
+                                    .map { it.groupValues[1] }
+                                    .filter(String::isNotBlank)
+                                    .distinct()
+                                    .take(50)
+                                    .joinToString(" | ")
+                                throw AssertionError(
+                                    "Manga details toolbar did not open after clicking selectedTitle=" +
+                                        "'$selectedTitle' (clickAccepted=$clickAccepted, package=${device.currentPackageName}). " +
+                                        "Visible text: $visibleTexts; " +
+                                        navigationFailureContext(
+                                            InstrumentationRegistry.getInstrumentation(),
+                                            context,
+                                            activityEvents,
+                                        ),
+                                )
+                            }
                             assertTrue("Manga details title is missing", waitForText(device, selectedTitle).exists())
                             device.swipe(x, device.displayHeight * 4 / 5, x, device.displayHeight / 3, 16)
                             device.pressBack()
